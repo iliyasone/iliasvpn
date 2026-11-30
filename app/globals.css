@@ -1651,3 +1651,134 @@ code {
   display: block;
   font-size: 10px;
 }
+
+/* A reset or returned limit under a day, in its account's color. */
+.weekbars-days .weekbars-mark {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Claude accounts: one card each, in the order the hub fills them. */
+.accounts {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.accounts-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.accounts-head .section-title {
+  margin: 0;
+}
+
+.accounts-head b {
+  color: var(--text);
+}
+
+.account {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.account-next {
+  border-color: color-mix(in srgb, #16a874 45%, var(--line));
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-head .dot {
+  width: 8px;
+  height: 8px;
+  margin: 0;
+}
+
+.account-head b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.account-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.account-pill-next {
+  background: color-mix(in srgb, #16a874 14%, transparent);
+  color: #0b7a52;
+}
+
+.account-pill-out {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
+
+.account-limit-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.account-limit-7d .account-limit-head {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.account-limit-head small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.account-out .account-limit-7d small {
+  color: var(--text);
+}
+
+.account-limit-head b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.account-fill.limit-fill-warm {
+  background: #d9902f;
+}
+
+.account-fill.limit-fill-hot {
+  background: #c8412f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .account-pill-next {
+    color: #2fc28c;
+  }
+}
+
+:root[data-theme="dark"] .account-pill-next {
+  color: #2fc28c;
+}
