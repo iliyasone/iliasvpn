@@ -278,8 +278,9 @@ export function HubAdmin({ hub }: { hub: string }) {
             <Stat label="Всё время" claude={data.total.cost} gemini={g.total.cost} />
           </div>
           <Accounts accounts={data.accounts ?? []} />
-          {data.codex && <CodexAccount codex={data.codex} />}
         </section>
+
+        {data.codex && <CodexAccount codex={data.codex} />}
 
         <section className="section">
           <h2 className="section-title">Неделя по дням</h2>
@@ -669,7 +670,7 @@ function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
   // Fable resets with the week: its reset time would only repeat the week's.
   const reset = l.window !== "7d_oi" && l.reset ? (l.reset - now < 86400 && l.window === "5h" ? time(l.reset) : moment(l.reset)) : null;
   return (
-    <div className={`account-limit account-limit-${l.window}`}>
+    <div className={`account-limit account-limit-${l.window}${used >= 1 ? " account-limit-out" : used === 0 ? " account-limit-zero" : ""}`}>
       <div className="account-limit-head">
         <span>
           {WINDOW_LABELS[l.window] ?? l.window}
@@ -688,22 +689,24 @@ function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
 function CodexAccount({ codex }: { codex: Codex }) {
   const stale = Date.now() / 1000 - codex.updated_at > 600;
   return (
-    <div className="accounts">
+    <section className="section admin-codex">
       <div className="accounts-head">
         <h2 className="section-title">Codex</h2>
         {stale && <span className="admin-meta">данные от {moment(codex.updated_at)}</span>}
       </div>
-      <div className={`account${codex.blocked ? " account-out" : ""}`}>
-        <div className="account-head">
-          <b>{codex.plan ? codex.plan[0].toUpperCase() + codex.plan.slice(1) : "Подписка"}</b>
-          {codex.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
-        </div>
+      <div className={`account${codex.blocked ? " account-out" : ""}${stale ? " account-stale" : ""}`}>
+        {(codex.plan || codex.blocked) && (
+          <div className="account-head">
+            <b>{codex.plan && codex.plan[0].toUpperCase() + codex.plan.slice(1)}</b>
+            {codex.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+          </div>
+        )}
         {codex.limits.map((l) => (
           // An unused 5-hour window has not started: its reset only moves with the clock.
           <AccountLimit key={l.window} limit={l.window === "5h" && l.utilization === 0 ? { ...l, reset: null } : l} />
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
