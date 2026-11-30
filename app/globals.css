@@ -1725,7 +1725,8 @@ code {
 }
 
 /* Old Codex values: the hub could not reach ChatGPT for a while. */
-.account-stale .account-limit {
+.account-stale .account-limit,
+.account-stale .account-pill {
   opacity: 0.5;
 }
 
