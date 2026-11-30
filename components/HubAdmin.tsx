@@ -5,10 +5,7 @@ import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
 import {
   DailyChart,
-  LimitBars,
   type Returned,
-  WeekBar,
-  WeekModels,
   ModelList,
   ago,
   minutes,
@@ -72,9 +69,22 @@ interface Overview {
   total: Totals;
   daily: Day[];
   gemini: GeminiUsage;
+  /** Claude accounts in the order the hub fills them. */
+  accounts?: Account[];
 }
 
-/** One weekly-limit week: the account limit used per Moscow day, split by key (id null: a deleted key). */
+/** A Claude account of the hub with its limits: weekly (7d), Fable (7d_oi) and, when it has one, 5 hours (5h). */
+interface Account {
+  id: string;
+  name: string;
+  color: string;
+  blocked: boolean;
+  /** The account a new request goes to. */
+  next: boolean;
+  limits: { window: string; utilization: number; reset: number | null; status: string | null }[];
+}
+
+/** One weekly-limit week of one account: its limit used per Moscow day, split by key (id null: a deleted key). */
 interface Week {
   start: number;
   reset: number;
@@ -257,21 +267,16 @@ export function HubAdmin({ hub }: { hub: string }) {
             />
             <Stat label="Всё время" claude={data.total.cost} gemini={g.total.cost} />
           </div>
-          <WeekBar
-            limits={data.limits}
-            segments={everyone
-              .filter((p) => p.spend.weekLimit > 0)
-              .map((p) => ({ label: p.main.name, color: p.main.color, value: p.spend.weekLimit }))}
-            restLabel={data.week_baseline === null ? "Без хаба" : "До хаба и мимо него"}
-            returned={data.week_returned}
-          />
-          <WeekModels models={data.week_models ?? []} />
-          <LimitBars limits={data.limits} />
+          <Accounts accounts={data.accounts ?? []} />
         </section>
 
         <section className="section">
-          <h2 className="section-title">Недельный лимит по дням</h2>
-          {weeks && weeks.length > 0 ? <WeekByDay people={everyone} weeks={weeks} /> : <p className="admin-meta">Хаб ещё не видел лимит.</p>}
+          <h2 className="section-title">Неделя по дням</h2>
+          {weeks && weeks.length > 0 ? (
+            <WeekByDay people={everyone} weeks={weeks} accounts={data.accounts ?? []} />
+          ) : (
+            <p className="admin-meta">Хаб ещё не видел лимит.</p>
+          )}
         </section>
       </div>
 
@@ -384,25 +389,115 @@ function mskDate(ts: number) {
   return new Date(ts * 1000).toLocaleDateString("sv-SE", { timeZone: MSK });
 }
 
+const WEEK = 7 * 86400;
+
+/** The account a week belongs to: accounts reset at the same weekday and time every week. */
+function accountOf(accounts: Account[], reset: number) {
+  return accounts.find((a) => {
+    const r = a.limits.find((l) => l.window === "7d")?.reset;
+    return r != null && (r - reset) % WEEK === 0;
+  });
+}
+
+/** Monday of the Moscow calendar week of a date, as YYYY-MM-DD. */
+function mondayOf(date: string) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+function addDays(date: string, n: number) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+type DayKeys = { id: number | null; share: number; cost: number }[];
+
+/** A calendar week, Monday to Sunday: what all accounts used each day, resets and returned limit on its days. */
+interface CalendarWeek {
+  monday: string;
+  days: { date: string; keys: DayKeys }[];
+  /** Accounts the hub had that week: the even pace is this many limits a week. */
+  accounts: number;
+  marks: Map<string, { text: string; color: string }[]>;
+  returns: string[];
+}
+
 /**
- * Part of the account weekly limit used each day of a week, each bar split by person color, with arrows to
- * past weeks. Bars share one scale across weeks; the dashed line is an even pace, 1/7 of the limit a day.
- * A click on a day lists who used how much that day.
+ * Accounts reset on different days, so the chart goes by calendar weeks. Each day adds up what every
+ * account's week saw on it; the even pace is the limits of all accounts the hub had that week, spread over 7 days.
+ * An account counts from the first day the hub saw its requests (its weeks all reset at the same weekday and
+ * time); from today on, every account the hub has now counts, used or not.
  */
-function WeekByDay({ people, weeks }: { people: Person[]; weeks: Week[] }) {
-  // The week shown, by its reset time (null: the newest), so a new week arriving on refresh doesn't move it.
-  const [reset, setReset] = useState<number | null>(null);
+function calendarWeeks(weeks: Week[], accounts: Account[], today: string): CalendarWeek[] {
+  const byDate = new Map<string, Map<number | null, { share: number; cost: number }>>();
+  const firstSeen = new Map<number, string>();
+  for (const w of weeks)
+    for (const d of w.days)
+      for (const k of d.keys) {
+        const account = ((w.reset % WEEK) + WEEK) % WEEK;
+        if ((k.share > 0 || k.cost > 0) && d.date < (firstSeen.get(account) ?? "9999")) firstSeen.set(account, d.date);
+        const day = byDate.get(d.date) ?? new Map();
+        const e = day.get(k.id) ?? { share: 0, cost: 0 };
+        e.share += k.share;
+        e.cost += k.cost;
+        day.set(k.id, e);
+        byDate.set(d.date, day);
+      }
+  const first = mondayOf([...firstSeen.values()].reduce((min, date) => (date < min ? date : min), today));
+  const out: CalendarWeek[] = [];
+  for (let monday = mondayOf(today); monday >= first; monday = addDays(monday, -7)) {
+    const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+    const seen = (date: string) => [...firstSeen.values()].filter((first) => first <= date).length;
+    const active = (date: string) => (date >= today ? Math.max(seen(date), accounts.length) : seen(date));
+    const marks = new Map<string, { text: string; color: string }[]>();
+    const mark = (date: string, text: string, color: string) => marks.set(date, [...(marks.get(date) ?? []), { text, color }]);
+    const returns: string[] = [];
+    for (const w of weeks) {
+      const a = accountOf(accounts, w.reset);
+      const color = a?.color ?? "var(--muted)";
+      if (dates.includes(mskDate(w.reset))) mark(mskDate(w.reset), `↻ ${time(w.reset)}`, color);
+      if (w.returned && dates.includes(mskDate(w.returned.at))) {
+        mark(mskDate(w.returned.at), `+${pct(w.returned.share)}`, color);
+        returns.push(`${moment(w.returned.at)} — Anthropic вернул ${pct(w.returned.share)} лимита${a ? ` ${a.name}` : ""}`);
+      }
+    }
+    out.push({
+      monday,
+      days: dates.map((date) => ({
+        date,
+        keys: [...(byDate.get(date) ?? new Map())].map(([id, e]) => ({ id, share: e.share, cost: e.cost })),
+      })),
+      accounts: Math.max(1, ...dates.map(active)),
+      marks,
+      returns,
+    });
+  }
+  return out;
+}
+
+/**
+ * Part of a weekly limit used each day of a calendar week, all accounts together, each bar split by person
+ * color, with arrows to past weeks. Bars share one scale across weeks; the dashed line is an even pace.
+ * Under the days: the resets of the accounts and the limit Anthropic gave back. A click on a day lists who
+ * used how much that day.
+ */
+function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[]; accounts: Account[] }) {
+  // The week shown, by its Monday (null: this week), so a new week arriving on refresh doesn't move it.
+  const [shown, setShown] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
-  const index = Math.max(0, weeks.findIndex((w) => w.reset === reset));
-  const week = weeks[index];
   const now = Date.now() / 1000;
   const today = mskDate(now);
+  const calendar = calendarWeeks(weeks, accounts, today);
+  const index = Math.max(0, calendar.findIndex((w) => w.monday === shown));
+  const week = calendar[index];
 
   const owner = new Map<number, Person>();
   for (const p of people) for (const k of p.keys) owner.set(k.id, p);
-  const rows = (d: Week["days"][number]) => {
+  const rows = (keys: DayKeys) => {
     const by = new Map<number, { id: number; name: string; color: string; share: number; cost: number }>();
-    for (const k of d.keys) {
+    for (const k of keys) {
       const p = k.id === null ? undefined : owner.get(k.id);
       const id = p ? p.main.id : -1;
       const row = by.get(id) ?? { id, name: p ? p.main.name : "Удалённые ключи", color: p ? p.main.color : "var(--rest)", share: 0, cost: 0 };
@@ -414,34 +509,34 @@ function WeekByDay({ people, weeks }: { people: Person[]; weeks: Week[] }) {
   };
   // Stack in the order of the people list, so a person's color keeps its place from day to day.
   const order = (id: number) => (id === -1 ? people.length : people.findIndex((p) => p.main.id === id));
-  const total = (d: Week["days"][number]) => d.keys.reduce((s, k) => s + k.share, 0);
-  const pace = 1 / 7;
-  // Room above the tallest bar for its label.
-  const scale = Math.max(pace, ...weeks.flatMap((w) => w.days.map(total))) * 1.2;
+  const total = (keys: DayKeys) => keys.reduce((s, k) => s + k.share, 0);
+  const pace = week.accounts / 7;
+  // One scale for all weeks, with room above the tallest bar for its label.
+  const scale = Math.max(...calendar.map((w) => w.accounts / 7), ...calendar.flatMap((w) => w.days.map((d) => total(d.keys)))) * 1.2;
 
   const days = week.days;
+  const current = index === 0;
   const todayIndex = days.findIndex((d) => d.date === today);
-  const busiest = days.reduce((best, d, i) => (total(d) > total(days[best]) ? i : best), 0);
-  const sel = picked !== null && picked < days.length ? picked : todayIndex >= 0 ? todayIndex : busiest;
+  const busiest = days.reduce((best, d, i) => (total(d.keys) > total(days[best].keys) ? i : best), 0);
+  const sel = picked ?? (todayIndex >= 0 ? todayIndex : busiest);
   const go = (i: number) => {
-    setReset(i === 0 ? null : weeks[i].reset);
+    setShown(i === 0 ? null : calendar[i].monday);
     setPicked(null);
   };
-  const who = rows(days[sel]).filter((r) => r.share > 0 || r.cost > 0);
-  const current = week.reset > now;
+  const who = rows(days[sel].keys).filter((r) => r.share > 0 || r.cost > 0);
 
   return (
     <div className="byday">
       <div className="weeknav">
-        <button type="button" className="chip chip-small" disabled={index >= weeks.length - 1} onClick={() => go(index + 1)} aria-label="Неделя раньше">
+        <button type="button" className="chip chip-small" disabled={index >= calendar.length - 1} onClick={() => go(index + 1)} aria-label="Неделя раньше">
           ‹
         </button>
         <span className="weeknav-label">
           <b>
-            {shortDate(mskDate(week.start))} – {shortDate(mskDate(week.reset))}
+            {shortDate(days[0].date)} – {shortDate(days[6].date)}
           </b>
           <span className="admin-meta">
-            {current ? "эта неделя" : "прошла"} · использовано <b className="weeknav-used">{week.utilization === null ? "нет данных" : pct(week.utilization + (week.returned?.share ?? 0))}</b>
+            {current ? "эта неделя" : "прошла"} · использовано <b className="weeknav-used">{pct(days.reduce((s, d) => s + total(d.keys), 0))}</b>
           </span>
         </span>
         <button type="button" className="chip chip-small" disabled={index === 0} onClick={() => go(index - 1)} aria-label="Неделя позже">
@@ -451,18 +546,18 @@ function WeekByDay({ people, weeks }: { people: Person[]; weeks: Week[] }) {
       <div className="chart-bars byday-bars weekbars">
         <span className="weekbars-pace" style={{ bottom: `${(pace / scale) * 100}%` }} />
         {days.map((d, i) => {
-          const t = total(d);
+          const t = total(d.keys);
           return (
             <button
               key={d.date}
               type="button"
-              className={`chart-col byday-col${i === sel ? " byday-col-on" : ""}${current && d.date > today ? " weekbars-future" : ""}`}
+              className={`chart-col byday-col${i === sel ? " byday-col-on" : ""}${d.date > today ? " weekbars-future" : ""}`}
               onClick={() => setPicked(i)}
               title={`${shortDate(d.date)}: ${pct(t)} лимита`}
             >
               {t > 0 && <span className="weekbars-value">{pct(t)}</span>}
               <span className="byday-stack" style={{ height: `${(t / scale) * 100}%` }}>
-                {rows(d).sort((a, b) => order(a.id) - order(b.id)).map((r) =>
+                {rows(d.keys).sort((a, b) => order(a.id) - order(b.id)).map((r) =>
                   r.share > 0 ? <i key={r.id} title={`${r.name}: ${pct(r.share)}`} style={{ flexGrow: r.share / t, background: r.color }} /> : null,
                 )}
               </span>
@@ -476,27 +571,30 @@ function WeekByDay({ people, weeks }: { people: Person[]; weeks: Week[] }) {
             {weekday(d.date)}
             <br />
             {d.date.slice(8)}
-            {i === 0 && time(week.start) !== "00:00" && <small>с {time(week.start)}</small>}
-            {i === days.length - 1 && time(week.reset) !== "00:00" && <small>до {time(week.reset)}</small>}
+            {(week.marks.get(d.date) ?? []).map((m) => (
+              <small key={m.text + m.color} className="weekbars-mark" style={{ color: m.color }}>
+                {m.text}
+              </small>
+            ))}
           </span>
         ))}
       </div>
       <p className="admin-meta weekbars-note">
-        Пунктир — ровный темп, {pct(pace)} лимита в день.
-        <br />
-        Сброс {moment(week.reset)}
-        {week.baseline ? `; до хаба уже было ${pct(week.baseline)}` : ""}
-        {week.returned ? `; ${moment(week.returned.at)} Anthropic вернул ${pct(week.returned.share)}` : ""}.
+        Пунктир — ровный темп: {pct(pace)} в день
+        {week.returns.map((r) => (
+          <span key={r}>
+            <br />
+            {r}
+          </span>
+        ))}
       </p>
       <div className="byday-list">
         <p className="byday-title">
-          <span>
-            {dayTitle(days[sel].date, today)}
-          </span>
-          <span>{pct(total(days[sel]))} лимита</span>
+          <span>{dayTitle(days[sel].date, today)}</span>
+          <span>{pct(total(days[sel].keys))}</span>
         </p>
         {who.length === 0 ? (
-          <p className="admin-meta">{current && days[sel].date > today ? "Этот день ещё впереди." : "Хаб не видел запросов."}</p>
+          <p className="admin-meta">{days[sel].date > today ? "Этот день ещё впереди." : "Хаб не видел запросов."}</p>
         ) : (
           <ul className="split">
             {who.map((r) => (
@@ -513,6 +611,59 @@ function WeekByDay({ people, weeks }: { people: Person[]; weeks: Week[] }) {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "Fable", "5h": "5 часов" };
+
+/** Each Claude account in the order the hub fills it: which one takes the next request, and its limits. */
+function Accounts({ accounts }: { accounts: Account[] }) {
+  if (accounts.length === 0) return null;
+  const now = Date.now() / 1000;
+  // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
+  const left = accounts.reduce((s, a) => {
+    const week = a.limits.find((l) => l.window === "7d");
+    return s + (week && !a.blocked ? Math.max(0, 1 - week.utilization) : 0);
+  }, 0);
+  return (
+    <div className="accounts">
+      <div className="accounts-head">
+        <h2 className="section-title">Аккаунты Claude</h2>
+        <span className="admin-meta">
+          доступно сейчас <b>{pct(left)}</b> из {accounts.length * 100}%
+        </span>
+      </div>
+      {accounts.map((a) => (
+        <div key={a.id} className={`account${a.next ? " account-next" : ""}${a.blocked ? " account-out" : ""}`}>
+          <div className="account-head">
+            <i className="dot" style={{ background: a.color }} />
+            <b>{a.name}</b>
+            {a.next && <span className="account-pill account-pill-next">Следующий запрос</span>}
+            {a.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+          </div>
+          {a.limits.length === 0 && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
+          {a.limits.map((l) => {
+            const used = Math.min(1, l.utilization);
+            // Fable resets with the week: its reset time would only repeat the week's.
+            const reset = l.window !== "7d_oi" && l.reset ? (l.reset - now < 86400 && l.window === "5h" ? time(l.reset) : moment(l.reset)) : null;
+            return (
+              <div key={l.window} className={`account-limit account-limit-${l.window}`}>
+                <div className="account-limit-head">
+                  <span>
+                    {WINDOW_LABELS[l.window] ?? l.window}
+                    {reset && <small> · сброс {reset}</small>}
+                  </span>
+                  <b>{pct(used)}</b>
+                </div>
+                <div className="limit-track">
+                  <div className={`account-fill${used >= 0.9 ? " limit-fill-hot" : used >= 0.7 ? " limit-fill-warm" : ""}`} style={{ width: `${used * 100}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

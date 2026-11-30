@@ -85,9 +85,12 @@ redirect to `/claude?key=…`.
   `https://gemini.t9chat.com/?key=<key>` (the Gemini proxy in claude-hub).
 - `/blancvpn` — install, login by code, BlancVPN emails.
 - `/admin` (admin keys only) — spend today, over 7 days and all time (Claude and
-  Gemini), the weekly limit split by person, the part of the weekly limit used each
-  day by person, for this week and past ones (pick a day to see who used what), and
-  the list of people sorted by spend. A person can own
+  Gemini); the Claude accounts of the hub in the order it fills them (which one
+  takes the next request; weekly, Fable and 5-hour limits with their resets; how
+  much is left on all of them); the part of a weekly limit used each day by person,
+  by calendar week, all accounts together, with the even pace, the resets and the
+  limit Anthropic gave back (pick a day to see who used what); and the list of
+  people sorted by spend. A person can own
   several keys (their machines and agents) whose spend adds up. Per key: name and
   Telegram edited in place, whose key it is, color, access, links, revoke, delete.
 
