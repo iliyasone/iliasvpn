@@ -427,12 +427,17 @@ interface CalendarWeek {
 /**
  * Accounts reset on different days, so the chart goes by calendar weeks. Each day adds up what every
  * account's week saw on it; the even pace is the limits of all accounts the hub had that week, spread over 7 days.
+ * An account counts from the first day the hub saw its requests (its weeks all reset at the same weekday and
+ * time); from today on, every account the hub has now counts, used or not.
  */
 function calendarWeeks(weeks: Week[], accounts: Account[], today: string): CalendarWeek[] {
   const byDate = new Map<string, Map<number | null, { share: number; cost: number }>>();
+  const firstSeen = new Map<number, string>();
   for (const w of weeks)
     for (const d of w.days)
       for (const k of d.keys) {
+        const account = ((w.reset % WEEK) + WEEK) % WEEK;
+        if (d.date < (firstSeen.get(account) ?? "9999")) firstSeen.set(account, d.date);
         const day = byDate.get(d.date) ?? new Map();
         const e = day.get(k.id) ?? { share: 0, cost: 0 };
         e.share += k.share;
@@ -444,8 +449,8 @@ function calendarWeeks(weeks: Week[], accounts: Account[], today: string): Calen
   const out: CalendarWeek[] = [];
   for (let monday = mondayOf(today); monday >= first; monday = addDays(monday, -7)) {
     const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-    const noon = (date: string) => new Date(`${date}T12:00:00+03:00`).getTime() / 1000;
-    const active = (date: string) => weeks.filter((w) => w.start <= noon(date) && noon(date) < w.reset).length;
+    const seen = (date: string) => [...firstSeen.values()].filter((first) => first <= date).length;
+    const active = (date: string) => (date >= today ? Math.max(seen(date), accounts.length) : seen(date));
     const marks = new Map<string, { text: string; color: string }[]>();
     const mark = (date: string, text: string, color: string) => marks.set(date, [...(marks.get(date) ?? []), { text, color }]);
     const returns: string[] = [];
@@ -567,7 +572,7 @@ function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[
             <br />
             {d.date.slice(8)}
             {(week.marks.get(d.date) ?? []).map((m) => (
-              <small key={m.text} className="weekbars-mark" style={{ color: m.color }}>
+              <small key={m.text + m.color} className="weekbars-mark" style={{ color: m.color }}>
                 {m.text}
               </small>
             ))}
@@ -616,7 +621,11 @@ const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "
 function Accounts({ accounts }: { accounts: Account[] }) {
   if (accounts.length === 0) return null;
   const now = Date.now() / 1000;
-  const left = accounts.reduce((s, a) => s + Math.max(0, 1 - (a.limits.find((l) => l.window === "7d")?.utilization ?? 0)), 0);
+  // An account the hub has no weekly value for yet adds nothing: unknown is not free.
+  const left = accounts.reduce((s, a) => {
+    const week = a.limits.find((l) => l.window === "7d");
+    return s + (week ? Math.max(0, 1 - week.utilization) : 0);
+  }, 0);
   return (
     <div className="accounts">
       <div className="accounts-head">
@@ -633,6 +642,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
             {a.next && <span className="account-pill account-pill-next">Следующий запрос</span>}
             {a.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
           </div>
+          {a.limits.length === 0 && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
           {a.limits.map((l) => {
             const used = Math.min(1, l.utilization);
             // Fable resets with the week: its reset time would only repeat the week's.
