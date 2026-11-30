@@ -1770,6 +1770,7 @@ code {
   color: var(--muted);
 }
 
+.account-limit-out .account-limit-head,
 .account-limit-out small {
   color: var(--text);
 }
