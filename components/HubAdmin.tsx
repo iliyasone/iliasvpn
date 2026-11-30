@@ -71,6 +71,16 @@ interface Overview {
   gemini: GeminiUsage;
   /** Claude accounts in the order the hub fills them. */
   accounts?: Account[];
+  /** Ilias's Codex subscription, or null before the hub first reached it. */
+  codex?: Codex | null;
+}
+
+/** The Codex subscription: plan, weekly (7d) and 5-hour (5h) limits, and when the hub last got them. */
+interface Codex {
+  plan: string | null;
+  blocked: boolean;
+  updated_at: number;
+  limits: Account["limits"];
 }
 
 /** A Claude account of the hub with its limits: weekly (7d), Fable (7d_oi) and, when it has one, 5 hours (5h). */
@@ -268,6 +278,7 @@ export function HubAdmin({ hub }: { hub: string }) {
             <Stat label="Всё время" claude={data.total.cost} gemini={g.total.cost} />
           </div>
           <Accounts accounts={data.accounts ?? []} />
+          {data.codex && <CodexAccount codex={data.codex} />}
         </section>
 
         <section className="section">
@@ -620,7 +631,6 @@ const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "
 /** Each Claude account in the order the hub fills it: which one takes the next request, and its limits. */
 function Accounts({ accounts }: { accounts: Account[] }) {
   if (accounts.length === 0) return null;
-  const now = Date.now() / 1000;
   // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
   const left = accounts.reduce((s, a) => {
     const week = a.limits.find((l) => l.window === "7d");
@@ -643,27 +653,56 @@ function Accounts({ accounts }: { accounts: Account[] }) {
             {a.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
           </div>
           {a.limits.length === 0 && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
-          {a.limits.map((l) => {
-            const used = Math.min(1, l.utilization);
-            // Fable resets with the week: its reset time would only repeat the week's.
-            const reset = l.window !== "7d_oi" && l.reset ? (l.reset - now < 86400 && l.window === "5h" ? time(l.reset) : moment(l.reset)) : null;
-            return (
-              <div key={l.window} className={`account-limit account-limit-${l.window}`}>
-                <div className="account-limit-head">
-                  <span>
-                    {WINDOW_LABELS[l.window] ?? l.window}
-                    {reset && <small> · сброс {reset}</small>}
-                  </span>
-                  <b>{pct(used)}</b>
-                </div>
-                <div className="limit-track">
-                  <div className={`account-fill${used >= 0.9 ? " limit-fill-hot" : used >= 0.7 ? " limit-fill-warm" : ""}`} style={{ width: `${used * 100}%` }} />
-                </div>
-              </div>
-            );
-          })}
+          {a.limits.map((l) => (
+            <AccountLimit key={l.window} limit={l} />
+          ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** One limit of an account: its name, when it resets, and the part used. */
+function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
+  const now = Date.now() / 1000;
+  const used = Math.min(1, l.utilization);
+  // Fable resets with the week: its reset time would only repeat the week's.
+  const reset = l.window !== "7d_oi" && l.reset ? (l.reset - now < 86400 && l.window === "5h" ? time(l.reset) : moment(l.reset)) : null;
+  return (
+    <div className={`account-limit account-limit-${l.window}`}>
+      <div className="account-limit-head">
+        <span>
+          {WINDOW_LABELS[l.window] ?? l.window}
+          {reset && <small> · сброс {reset}</small>}
+        </span>
+        <b>{pct(used)}</b>
+      </div>
+      <div className="limit-track">
+        <div className={`account-fill${used >= 0.9 ? " limit-fill-hot" : used >= 0.7 ? " limit-fill-warm" : ""}`} style={{ width: `${used * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** The Codex subscription: its limits, and since when the hub has no fresh ones (Codex refreshes its sign-in only while it runs). */
+function CodexAccount({ codex }: { codex: Codex }) {
+  const stale = Date.now() / 1000 - codex.updated_at > 600;
+  return (
+    <div className="accounts">
+      <div className="accounts-head">
+        <h2 className="section-title">Codex</h2>
+        {stale && <span className="admin-meta">данные от {moment(codex.updated_at)}</span>}
+      </div>
+      <div className={`account${codex.blocked ? " account-out" : ""}`}>
+        <div className="account-head">
+          <b>{codex.plan ? codex.plan[0].toUpperCase() + codex.plan.slice(1) : "Подписка"}</b>
+          {codex.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+        </div>
+        {codex.limits.map((l) => (
+          // An unused 5-hour window has not started: its reset only moves with the clock.
+          <AccountLimit key={l.window} limit={l.window === "5h" && l.utilization === 0 ? { ...l, reset: null } : l} />
+        ))}
+      </div>
     </div>
   );
 }
