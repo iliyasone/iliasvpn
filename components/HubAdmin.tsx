@@ -437,7 +437,7 @@ function calendarWeeks(weeks: Week[], accounts: Account[], today: string): Calen
     for (const d of w.days)
       for (const k of d.keys) {
         const account = ((w.reset % WEEK) + WEEK) % WEEK;
-        if (d.date < (firstSeen.get(account) ?? "9999")) firstSeen.set(account, d.date);
+        if ((k.share > 0 || k.cost > 0) && d.date < (firstSeen.get(account) ?? "9999")) firstSeen.set(account, d.date);
         const day = byDate.get(d.date) ?? new Map();
         const e = day.get(k.id) ?? { share: 0, cost: 0 };
         e.share += k.share;
@@ -445,7 +445,7 @@ function calendarWeeks(weeks: Week[], accounts: Account[], today: string): Calen
         day.set(k.id, e);
         byDate.set(d.date, day);
       }
-  const first = mondayOf(weeks.reduce((min, w) => (mskDate(w.start) < min ? mskDate(w.start) : min), today));
+  const first = mondayOf([...firstSeen.values()].reduce((min, date) => (date < min ? date : min), today));
   const out: CalendarWeek[] = [];
   for (let monday = mondayOf(today); monday >= first; monday = addDays(monday, -7)) {
     const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -621,10 +621,10 @@ const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "
 function Accounts({ accounts }: { accounts: Account[] }) {
   if (accounts.length === 0) return null;
   const now = Date.now() / 1000;
-  // An account the hub has no weekly value for yet adds nothing: unknown is not free.
+  // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
   const left = accounts.reduce((s, a) => {
     const week = a.limits.find((l) => l.window === "7d");
-    return s + (week ? Math.max(0, 1 - week.utilization) : 0);
+    return s + (week && !a.blocked ? Math.max(0, 1 - week.utilization) : 0);
   }, 0);
   return (
     <div className="accounts">
