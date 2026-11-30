@@ -702,8 +702,7 @@ function CodexAccount({ codex }: { codex: Codex }) {
           </div>
         )}
         {codex.limits.map((l) => (
-          // An unused 5-hour window has not started: its reset only moves with the clock.
-          <AccountLimit key={l.window} limit={l.window === "5h" && l.utilization === 0 ? { ...l, reset: null } : l} />
+          <AccountLimit key={l.window} limit={l} />
         ))}
       </div>
     </section>
