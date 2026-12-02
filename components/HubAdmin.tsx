@@ -201,13 +201,15 @@ export function HubAdmin({ hub }: { hub: string }) {
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
+    // Both at once: the week chart should not wait for the slower overview.
+    const weeksReq = fetch("/api/hub/admin/weeks", { cache: "no-store" }).catch(() => null);
     const res = await fetch("/api/hub/admin/keys", { cache: "no-store" }).catch(() => null);
     if (!res) return setError("Сайт не отвечает.");
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return setError(body.error ?? `Ошибка ${res.status}`);
     setError(null);
     setData(body as Overview);
-    const w = await fetch("/api/hub/admin/weeks", { cache: "no-store" }).catch(() => null);
+    const w = await weeksReq;
     if (w?.ok) setWeeks(((await w.json()) as { weeks: Week[] }).weeks);
   }, []);
 
@@ -285,7 +287,9 @@ export function HubAdmin({ hub }: { hub: string }) {
 
         <section className="section admin-week">
           <h2 className="section-title">Неделя по дням</h2>
-          {weeks && weeks.length > 0 ? (
+          {weeks === null ? (
+            <div className="admin-week-loading" />
+          ) : weeks.length > 0 ? (
             <WeekByDay people={everyone} weeks={weeks} accounts={data.accounts ?? []} />
           ) : (
             <p className="admin-meta">Хаб ещё не видел лимит.</p>
@@ -679,16 +683,16 @@ function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: 
 
 /** One limit of an account: its name, when it resets, and the part used. */
 function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
-  const now = Date.now() / 1000;
   const used = Math.min(1, l.utilization);
   // Fable resets with the week: its reset time would only repeat the week's.
-  const reset = l.window !== "7d_oi" && l.reset ? (l.reset - now < 86400 && l.window === "5h" ? time(l.reset) : moment(l.reset)) : null;
+  const reset = l.window !== "7d_oi" && l.reset ? nearTime(l.reset) : null;
   return (
     <div className={`account-limit account-limit-${l.window}${used >= 1 ? " account-limit-out" : used === 0 ? " account-limit-zero" : ""}`}>
       <div className="account-limit-head">
         <span>
           {WINDOW_LABELS[l.window] ?? l.window}
-          {reset && <small> · сброс {reset}</small>}
+          {/* ↻ marks a reset, as under the days of the week chart. */}
+          {reset && <small> · ↻ {reset}</small>}
         </span>
         <b>{pct(used)}</b>
       </div>
@@ -709,21 +713,21 @@ function SubscriptionCard({ title, sub }: { title: string; sub: Subscription }) 
       <div className="account-head">
         <div className="account-title">
           <b>{title}</b>
-          {(plan || stale) && (
-            <small>
-              {plan}
-              {plan && stale && " · "}
-              {stale && <>данные от {moment(sub.updated_at)}</>}
-            </small>
-          )}
+          {plan && <small title={plan}>{plan}</small>}
         </div>
         {sub.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
       </div>
       {sub.limits.map((l) => (
         <AccountLimit key={l.window} limit={l} />
       ))}
+      {stale && <p className="account-stale-note">данные от {nearTime(sub.updated_at)}</p>}
     </div>
   );
+}
+
+/** A time near now: only the time today (Moscow), else the date and the time. */
+function nearTime(ts: number) {
+  return mskDate(ts) === mskDate(Date.now() / 1000) ? time(ts) : when(ts);
 }
 
 function dayTitle(date: string, today: string) {
