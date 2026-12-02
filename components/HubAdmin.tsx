@@ -72,11 +72,13 @@ interface Overview {
   /** Claude accounts in the order the hub fills them. */
   accounts?: Account[];
   /** Ilias's Codex subscription, or null before the hub first reached it. */
-  codex?: Codex | null;
+  codex?: Subscription | null;
+  /** The Gemini models of Ilias's Antigravity subscription, or null before the hub first reached it. */
+  antigravity?: Subscription | null;
 }
 
-/** The Codex subscription: plan, weekly (7d) and 5-hour (5h) limits, and when the hub last got them. */
-interface Codex {
+/** A subscription: plan, weekly (7d) and 5-hour (5h) limits, and when the hub last got them. */
+interface Subscription {
   plan: string | null;
   blocked: boolean;
   updated_at: number;
@@ -280,7 +282,12 @@ export function HubAdmin({ hub }: { hub: string }) {
           <Accounts accounts={data.accounts ?? []} />
         </section>
 
-        {data.codex && <CodexAccount codex={data.codex} />}
+        {(data.codex || data.antigravity) && (
+          <div className="admin-subs">
+            {data.codex && <SubscriptionCard title="Codex" sub={data.codex} />}
+            {data.antigravity && <SubscriptionCard title="Gemini" sub={data.antigravity} />}
+          </div>
+        )}
 
         <section className="section">
           <h2 className="section-title">Неделя по дням</h2>
@@ -685,23 +692,24 @@ function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
   );
 }
 
-/** The Codex subscription: its limits, and since when the hub has no fresh ones (Codex refreshes its sign-in only while it runs). */
-function CodexAccount({ codex }: { codex: Codex }) {
-  const stale = Date.now() / 1000 - codex.updated_at > 600;
+/** A subscription: its limits, and since when the hub has no fresh ones (Codex refreshes its sign-in only while it runs,
+    and Antigravity answers only while T3 runs it). */
+function SubscriptionCard({ title, sub }: { title: string; sub: Subscription }) {
+  const stale = Date.now() / 1000 - sub.updated_at > 600;
   return (
-    <section className="section admin-codex">
+    <section className="section admin-sub">
       <div className="accounts-head">
-        <h2 className="section-title">Codex</h2>
-        {stale && <span className="admin-meta">данные от {moment(codex.updated_at)}</span>}
+        <h2 className="section-title">{title}</h2>
+        {stale && <span className="admin-meta">данные от {moment(sub.updated_at)}</span>}
       </div>
-      <div className={`account${codex.blocked ? " account-out" : ""}${stale ? " account-stale" : ""}`}>
-        {(codex.plan || codex.blocked) && (
+      <div className={`account${sub.blocked ? " account-out" : ""}${stale ? " account-stale" : ""}`}>
+        {(sub.plan || sub.blocked) && (
           <div className="account-head">
-            <b>{codex.plan && codex.plan[0].toUpperCase() + codex.plan.slice(1)}</b>
-            {codex.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+            <b>{sub.plan && sub.plan[0].toUpperCase() + sub.plan.slice(1)}</b>
+            {sub.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
           </div>
         )}
-        {codex.limits.map((l) => (
+        {sub.limits.map((l) => (
           <AccountLimit key={l.window} limit={l} />
         ))}
       </div>

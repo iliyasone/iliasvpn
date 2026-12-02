@@ -1280,13 +1280,13 @@ code {
     gap: 0 40px;
   }
 
-  /* Spend and Claude accounts on the left; the week by day, then Codex, on the right.
-     On the phone Codex comes right after the Claude accounts. */
+  /* Spend and Claude accounts on the left; the week by day, then Codex and Gemini, on the right.
+     On the phone Codex and Gemini come right after the Claude accounts. */
   .admin-top > .section:first-child {
     grid-row: 1 / 3;
   }
 
-  .admin-codex {
+  .admin-subs {
     grid-column: 2;
     grid-row: 2;
   }
@@ -1724,13 +1724,13 @@ code {
   font-weight: 600;
 }
 
-/* Old Codex values: the hub could not reach ChatGPT for a while. */
+/* Old Codex or Gemini values: the hub could not reach ChatGPT or Antigravity for a while. */
 .account-stale .account-limit,
 .account-stale .account-pill {
   opacity: 0.5;
 }
 
-.admin-codex .accounts-head {
+.admin-sub .accounts-head {
   margin-bottom: 10px;
 }
 
