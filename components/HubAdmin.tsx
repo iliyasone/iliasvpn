@@ -660,7 +660,9 @@ function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: 
               <div className="account-title">
                 <b>
                   <i className="dot" style={{ background: a.color }} />
-                  {a.name}
+                  <span className="account-name" title={a.name}>
+                    {a.name}
+                  </span>
                 </b>
                 <small>
                   Claude{a.next && <span className="account-next-label"> · следующий запрос</span>}
@@ -713,7 +715,8 @@ function SubscriptionCard({ title, sub }: { title: string; sub: Subscription }) 
       <div className="account-head">
         <div className="account-title">
           <b>{title}</b>
-          {plan && <small title={plan}>{plan}</small>}
+          {/* Without a plan the line stays empty, so the rows line up with the other cards. */}
+          <small title={plan || undefined}>{plan || " "}</small>
         </div>
         {sub.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
       </div>

@@ -1316,10 +1316,6 @@ code {
     margin-bottom: 0;
   }
 
-  .admin-week-loading {
-    min-height: 300px;
-  }
-
   .admin-limits {
     grid-area: limits;
   }
@@ -1333,7 +1329,13 @@ code {
 @media (min-width: 640px) and (max-width: 1099px) {
   .admin-limits .accounts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
   }
+}
+
+/* Holds the place of the week chart until it loads, so nothing below jumps. */
+.admin-week-loading {
+  min-height: 300px;
 }
 
 .btn-small {
@@ -1775,8 +1777,16 @@ code {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-size: 15px;
   font-weight: 600;
+}
+
+.account-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* One line, so the limit rows of all cards start at the same height. */
@@ -1789,16 +1799,20 @@ code {
 }
 
 /* Old Codex or Gemini values: the hub could not reach ChatGPT or Antigravity for a while.
-   The bars and the pill fade; the numbers stay readable, and the note under them says how old they are. */
-.account-stale .limit-track,
+   The bars and the pill fade, the numbers turn muted, and the note under them says how old they are. */
+.account-stale .account-fill,
 .account-stale .account-pill {
-  opacity: 0.5;
+  opacity: 0.45;
+}
+
+.account-stale .account-limit-head b {
+  color: var(--muted);
 }
 
 .account-stale-note {
   margin: 0;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* The Claude summary stays next to the title, over the Claude cards. */
