@@ -1269,26 +1269,51 @@ code {
 /* Admin */
 
 .container-wide {
-  max-width: 1080px;
+  max-width: 1240px;
 }
 
-@media (min-width: 900px) {
+/* One grid of four columns: spend in the first, the week by day across the other three,
+   and below them one limit card per column. On the phone: spend, limits, week. */
+@media (min-width: 1100px) {
   .admin-top {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 0 40px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "spend week week week"
+      "limits limits limits limits";
+    column-gap: 20px;
   }
 
-  /* Spend and Claude accounts on the left; the week by day, then Codex and Gemini, on the right.
-     On the phone Codex and Gemini come right after the Claude accounts. */
-  .admin-top > .section:first-child {
-    grid-row: 1 / 3;
+  .admin-spend {
+    grid-area: spend;
+    display: flex;
+    flex-direction: column;
   }
 
-  .admin-subs {
-    grid-column: 2;
-    grid-row: 2;
+  .admin-spend .stats {
+    flex: 1;
+    grid-template-columns: 1fr;
+    grid-auto-rows: 1fr;
+    margin-bottom: 0;
+  }
+
+  .admin-week {
+    grid-area: week;
+  }
+
+  .admin-limits {
+    grid-area: limits;
+  }
+
+  .admin-limits .accounts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1099px) {
+  .admin-limits .accounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1671,11 +1696,11 @@ code {
   white-space: nowrap;
 }
 
-/* Claude accounts: one card each, in the order the hub fills them. */
+/* Limits: one card per Claude account, in the order the hub fills them, then Codex and Gemini. */
 .accounts {
   display: grid;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 16px;
 }
 
 .accounts-head {
@@ -1695,6 +1720,7 @@ code {
 
 .account {
   display: grid;
+  align-content: start;
   gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -1707,7 +1733,7 @@ code {
 
 .account-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
 
@@ -1717,21 +1743,31 @@ code {
   margin: 0;
 }
 
-.account-head b {
+/* The name, and under it the service, plan or "next request". */
+.account-title {
   flex: 1;
   min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.account-title b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
+}
+
+.account-title small {
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* Old Codex or Gemini values: the hub could not reach ChatGPT or Antigravity for a while. */
 .account-stale .account-limit,
 .account-stale .account-pill {
   opacity: 0.5;
-}
-
-.admin-sub .accounts-head {
-  margin-bottom: 10px;
 }
 
 .account-pill {
@@ -1742,9 +1778,9 @@ code {
   white-space: nowrap;
 }
 
-.account-pill-next {
-  background: color-mix(in srgb, #16a874 14%, transparent);
+.account-next-label {
   color: #0b7a52;
+  font-weight: 600;
 }
 
 .account-pill-out {
@@ -1802,11 +1838,11 @@ code {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .account-pill-next {
+  :root:not([data-theme="light"]) .account-next-label {
     color: #2fc28c;
   }
 }
 
-:root[data-theme="dark"] .account-pill-next {
+:root[data-theme="dark"] .account-next-label {
   color: #2fc28c;
 }

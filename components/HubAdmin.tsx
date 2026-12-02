@@ -268,7 +268,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   return (
     <>
       <div className="admin-top">
-        <section className="section">
+        <section className="section admin-spend">
           <h2 className="section-title">Расход</h2>
           <div className="stats">
             <Stat label="Сегодня" claude={data.today.cost} gemini={g.today.cost} />
@@ -279,17 +279,11 @@ export function HubAdmin({ hub }: { hub: string }) {
             />
             <Stat label="Всё время" claude={data.total.cost} gemini={g.total.cost} />
           </div>
-          <Accounts accounts={data.accounts ?? []} />
         </section>
 
-        {(data.codex || data.antigravity) && (
-          <div className="admin-subs">
-            {data.codex && <SubscriptionCard title="Codex" sub={data.codex} />}
-            {data.antigravity && <SubscriptionCard title="Gemini" sub={data.antigravity} />}
-          </div>
-        )}
+        <Limits accounts={data.accounts ?? []} codex={data.codex ?? null} antigravity={data.antigravity ?? null} />
 
-        <section className="section">
+        <section className="section admin-week">
           <h2 className="section-title">Неделя по дням</h2>
           {weeks && weeks.length > 0 ? (
             <WeekByDay people={everyone} weeks={weeks} accounts={data.accounts ?? []} />
@@ -636,37 +630,50 @@ function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[
 
 const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "Fable", "5h": "5 часов" };
 
-/** Each Claude account in the order the hub fills it: which one takes the next request, and its limits. */
-function Accounts({ accounts }: { accounts: Account[] }) {
-  if (accounts.length === 0) return null;
+/** Every limit card in one grid: the Claude accounts in the order the hub fills them (and which one takes the next
+    request), then Codex and Gemini. */
+function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: Subscription | null; antigravity: Subscription | null }) {
+  if (accounts.length === 0 && !codex && !antigravity) return null;
   // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
   const left = accounts.reduce((s, a) => {
     const week = a.limits.find((l) => l.window === "7d");
     return s + (week && !a.blocked ? Math.max(0, 1 - week.utilization) : 0);
   }, 0);
   return (
-    <div className="accounts">
+    <section className="section admin-limits">
       <div className="accounts-head">
-        <h2 className="section-title">Аккаунты Claude</h2>
-        <span className="admin-meta">
-          доступно сейчас <b>{pct(left)}</b> из {accounts.length * 100}%
-        </span>
+        <h2 className="section-title">Лимиты</h2>
+        {accounts.length > 0 && (
+          <span className="admin-meta">
+            Claude доступно сейчас <b>{pct(left)}</b> из {accounts.length * 100}%
+          </span>
+        )}
       </div>
-      {accounts.map((a) => (
-        <div key={a.id} className={`account${a.next ? " account-next" : ""}${a.blocked ? " account-out" : ""}`}>
-          <div className="account-head">
-            <i className="dot" style={{ background: a.color }} />
-            <b>{a.name}</b>
-            {a.next && <span className="account-pill account-pill-next">Следующий запрос</span>}
-            {a.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+      <div className="accounts">
+        {accounts.map((a) => (
+          <div key={a.id} className={`account${a.next ? " account-next" : ""}${a.blocked ? " account-out" : ""}`}>
+            <div className="account-head">
+              <div className="account-title">
+                <b>
+                  <i className="dot" style={{ background: a.color }} />
+                  {a.name}
+                </b>
+                <small>
+                  Claude{a.next && <span className="account-next-label"> · следующий запрос</span>}
+                </small>
+              </div>
+              {a.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+            </div>
+            {a.limits.length === 0 && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
+            {a.limits.map((l) => (
+              <AccountLimit key={l.window} limit={l} />
+            ))}
           </div>
-          {a.limits.length === 0 && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
-          {a.limits.map((l) => (
-            <AccountLimit key={l.window} limit={l} />
-          ))}
-        </div>
-      ))}
-    </div>
+        ))}
+        {codex && <SubscriptionCard title="Codex" sub={codex} />}
+        {antigravity && <SubscriptionCard title="Gemini" sub={antigravity} />}
+      </div>
+    </section>
   );
 }
 
@@ -696,24 +703,26 @@ function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
     and Antigravity answers only while T3 runs it). */
 function SubscriptionCard({ title, sub }: { title: string; sub: Subscription }) {
   const stale = Date.now() / 1000 - sub.updated_at > 600;
+  const plan = sub.plan && sub.plan[0].toUpperCase() + sub.plan.slice(1);
   return (
-    <section className="section admin-sub">
-      <div className="accounts-head">
-        <h2 className="section-title">{title}</h2>
-        {stale && <span className="admin-meta">данные от {moment(sub.updated_at)}</span>}
+    <div className={`account${sub.blocked ? " account-out" : ""}${stale ? " account-stale" : ""}`}>
+      <div className="account-head">
+        <div className="account-title">
+          <b>{title}</b>
+          {(plan || stale) && (
+            <small>
+              {plan}
+              {plan && stale && " · "}
+              {stale && <>данные от {moment(sub.updated_at)}</>}
+            </small>
+          )}
+        </div>
+        {sub.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
       </div>
-      <div className={`account${sub.blocked ? " account-out" : ""}${stale ? " account-stale" : ""}`}>
-        {(sub.plan || sub.blocked) && (
-          <div className="account-head">
-            <b>{sub.plan && sub.plan[0].toUpperCase() + sub.plan.slice(1)}</b>
-            {sub.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
-          </div>
-        )}
-        {sub.limits.map((l) => (
-          <AccountLimit key={l.window} limit={l} />
-        ))}
-      </div>
-    </section>
+      {sub.limits.map((l) => (
+        <AccountLimit key={l.window} limit={l} />
+      ))}
+    </div>
   );
 }
 
