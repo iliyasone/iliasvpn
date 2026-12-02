@@ -1269,27 +1269,73 @@ code {
 /* Admin */
 
 .container-wide {
-  max-width: 1080px;
+  max-width: 1240px;
 }
 
-@media (min-width: 900px) {
+/* One grid of four columns: spend in the first, the week by day across the other three,
+   and below them one limit card per column. On the phone: spend, limits, week. */
+@media (min-width: 1100px) {
+  /* The whole block fits a 1536×754 window. */
+  .container-wide {
+    padding-top: 20px;
+  }
+
+  .container-wide .topbar {
+    margin-bottom: 24px;
+  }
+
   .admin-top {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 0 40px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "spend week week week"
+      "limits limits limits limits";
+    gap: 32px 20px;
   }
 
-  /* Spend and Claude accounts on the left; the week by day, then Codex and Gemini, on the right.
-     On the phone Codex and Gemini come right after the Claude accounts. */
-  .admin-top > .section:first-child {
-    grid-row: 1 / 3;
+  .admin-spend {
+    grid-area: spend;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
   }
 
-  .admin-subs {
-    grid-column: 2;
-    grid-row: 2;
+  .admin-spend .stats {
+    flex: 1;
+    grid-template-columns: 1fr;
+    grid-auto-rows: 1fr;
+    margin-bottom: 0;
   }
+
+  .admin-spend .stat {
+    justify-content: center;
+  }
+
+  .admin-week {
+    grid-area: week;
+    margin-bottom: 0;
+  }
+
+  .admin-limits {
+    grid-area: limits;
+  }
+
+  .admin-limits .accounts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1099px) {
+  .admin-limits .accounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+  }
+}
+
+/* Holds the place of the week chart until it loads, so nothing below jumps. */
+.admin-week-loading {
+  min-height: 300px;
 }
 
 .btn-small {
@@ -1671,11 +1717,11 @@ code {
   white-space: nowrap;
 }
 
-/* Claude accounts: one card each, in the order the hub fills them. */
+/* Limits: one card per Claude account, in the order the hub fills them, then Codex and Gemini. */
 .accounts {
   display: grid;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 16px;
 }
 
 .accounts-head {
@@ -1695,6 +1741,7 @@ code {
 
 .account {
   display: grid;
+  align-content: start;
   gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -1707,31 +1754,72 @@ code {
 
 .account-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
 
 .account-head .dot {
+  flex: none;
   width: 8px;
   height: 8px;
   margin: 0;
 }
 
-.account-head b {
+/* The name, and under it the service, plan or "next request". */
+.account-title {
   flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.account-title b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   font-size: 15px;
   font-weight: 600;
 }
 
-/* Old Codex or Gemini values: the hub could not reach ChatGPT or Antigravity for a while. */
-.account-stale .account-limit,
-.account-stale .account-pill {
-  opacity: 0.5;
+.account-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.admin-sub .accounts-head {
-  margin-bottom: 10px;
+/* One line, so the limit rows of all cards start at the same height. */
+.account-title small {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Old Codex or Gemini values: the hub could not reach ChatGPT or Antigravity for a while.
+   The bars and the pill fade, the numbers turn muted, and the note under them says how old they are. */
+.account-stale .account-fill,
+.account-stale .account-pill {
+  opacity: 0.45;
+}
+
+.account-stale .account-limit-head b {
+  color: var(--muted);
+}
+
+.account-stale-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The Claude summary stays next to the title, over the Claude cards. */
+.admin-limits .accounts-head {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 
 .account-pill {
@@ -1742,9 +1830,9 @@ code {
   white-space: nowrap;
 }
 
-.account-pill-next {
-  background: color-mix(in srgb, #16a874 14%, transparent);
+.account-next-label {
   color: #0b7a52;
+  font-weight: 600;
 }
 
 .account-pill-out {
@@ -1782,9 +1870,11 @@ code {
 }
 
 .account-limit-head b {
+  flex: none;
   color: var(--text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .account-fill {
@@ -1802,11 +1892,11 @@ code {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .account-pill-next {
+  :root:not([data-theme="light"]) .account-next-label {
     color: #2fc28c;
   }
 }
 
-:root[data-theme="dark"] .account-pill-next {
+:root[data-theme="dark"] .account-next-label {
   color: #2fc28c;
 }
