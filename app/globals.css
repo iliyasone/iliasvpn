@@ -1752,6 +1752,15 @@ code {
   border-color: color-mix(in srgb, #16a874 45%, var(--line));
 }
 
+.account-banned {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--line));
+}
+
+.account-banned .account-limit,
+.account-disabled .account-limit {
+  opacity: 0.45;
+}
+
 .account-head {
   display: flex;
   align-items: flex-start;
@@ -1838,6 +1847,24 @@ code {
 .account-pill-out {
   background: color-mix(in srgb, var(--error) 14%, transparent);
   color: var(--error);
+}
+
+.account-pill-banned {
+  background: var(--error);
+  color: #ffffff;
+}
+
+.account-pill-muted {
+  background: var(--soft-strong);
+  color: var(--muted);
+}
+
+.account-error-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--error);
+  word-break: break-word;
 }
 
 .account-limit-head {

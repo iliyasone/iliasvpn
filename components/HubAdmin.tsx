@@ -85,15 +85,35 @@ interface Subscription {
   limits: Account["limits"];
 }
 
-/** A Claude account of the hub with its limits: weekly (7d), Fable (7d_oi) and, when it has one, 5 hours (5h). */
+type AccountStatus = "ok" | "quota" | "banned" | "auth" | "disabled" | "error";
+
+interface AccountError {
+  http_status: number | null;
+  code: string | null;
+  message: string | null;
+  updated_at: number | null;
+}
+
+/** A Claude account of the hub with its status, optional error and limits: weekly (7d), Fable (7d_oi) and, when it has one, 5 hours (5h). */
 interface Account {
   id: string;
   name: string;
   color: string;
   blocked: boolean;
+  status?: AccountStatus;
+  error?: AccountError | null;
   /** The account a new request goes to. */
   next: boolean;
   limits: { window: string; utilization: number; reset: number | null; status: string | null }[];
+}
+
+function accountStatus(a: Account): AccountStatus {
+  return a.status ?? (a.blocked ? "quota" : "ok");
+}
+
+function isInactiveAccount(a: Account) {
+  const s = accountStatus(a);
+  return s === "banned" || s === "disabled" || s === "auth";
 }
 
 /** One weekly-limit week of one account: its limit used per Moscow day, split by key (id null: a deleted key). */
@@ -464,10 +484,11 @@ function calendarWeeks(weeks: Week[], accounts: Account[], today: string): Calen
       }
   const first = mondayOf([...firstSeen.values()].reduce((min, date) => (date < min ? date : min), today));
   const out: CalendarWeek[] = [];
+  const liveCount = accounts.filter((a) => !isInactiveAccount(a)).length;
   for (let monday = mondayOf(today); monday >= first; monday = addDays(monday, -7)) {
     const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
     const seen = (date: string) => [...firstSeen.values()].filter((first) => first <= date).length;
-    const active = (date: string) => (date >= today ? Math.max(seen(date), accounts.length) : seen(date));
+    const active = (date: string) => (date >= today ? Math.max(seen(date), liveCount) : seen(date));
     const marks = new Map<string, { text: string; color: string }[]>();
     const mark = (date: string, text: string, color: string) => marks.set(date, [...(marks.get(date) ?? []), { text, color }]);
     const returns: string[] = [];
@@ -634,12 +655,21 @@ function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[
 
 const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "Fable", "5h": "5 часов" };
 
+const STATUS_PILLS: Partial<Record<AccountStatus, { label: string; cls: string }>> = {
+  quota: { label: "Исчерпан", cls: "account-pill-out" },
+  banned: { label: "Забанен", cls: "account-pill-banned" },
+  auth: { label: "Нужен вход", cls: "account-pill-out" },
+  disabled: { label: "Отключён", cls: "account-pill-muted" },
+  error: { label: "Ошибка", cls: "account-pill-out" },
+};
+
 /** Every limit card in one grid: the Claude accounts in the order the hub fills them (and which one takes the next
     request), then Codex and Gemini. */
 function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: Subscription | null; antigravity: Subscription | null }) {
   if (accounts.length === 0 && !codex && !antigravity) return null;
+  const activeAccounts = accounts.filter((a) => !isInactiveAccount(a));
   // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
-  const left = accounts.reduce((s, a) => {
+  const left = activeAccounts.reduce((s, a) => {
     const week = a.limits.find((l) => l.window === "7d");
     return s + (week && !a.blocked ? Math.max(0, 1 - week.utilization) : 0);
   }, 0);
@@ -649,33 +679,55 @@ function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: 
         <h2 className="section-title">Лимиты</h2>
         {accounts.length > 0 && (
           <span className="admin-meta">
-            Claude доступно сейчас <b>{pct(left)}</b> из {accounts.length * 100}%
+            {activeAccounts.length > 0 ? (
+              <>
+                Claude доступно сейчас <b>{pct(left)}</b> из {activeAccounts.length * 100}%
+              </>
+            ) : (
+              "Нет активных аккаунтов Claude"
+            )}
           </span>
         )}
       </div>
       <div className="accounts">
-        {accounts.map((a) => (
-          <div key={a.id} className={`account${a.next ? " account-next" : ""}${a.blocked ? " account-out" : ""}`}>
-            <div className="account-head">
-              <div className="account-title">
-                <b>
-                  <i className="dot" style={{ background: a.color }} />
-                  <span className="account-name" title={a.name}>
-                    {a.name}
-                  </span>
-                </b>
-                <small>
-                  Claude{a.next && <span className="account-next-label"> · следующий запрос</span>}
-                </small>
+        {accounts.map((a) => {
+          const status = accountStatus(a);
+          const pill = STATUS_PILLS[status];
+          const errText =
+            a.error && (status === "banned" || status === "auth" || status === "error")
+              ? [a.error.http_status, a.error.message || a.error.code].filter(Boolean).join(" · ")
+              : null;
+          return (
+            <div
+              key={a.id}
+              className={`account${a.next ? " account-next" : ""}${a.blocked ? " account-out" : ""}${status === "banned" ? " account-banned" : ""}${status === "disabled" ? " account-disabled" : ""}`}
+            >
+              <div className="account-head">
+                <div className="account-title">
+                  <b>
+                    <i className="dot" style={{ background: a.color }} />
+                    <span className="account-name" title={a.name}>
+                      {a.name}
+                    </span>
+                  </b>
+                  <small>
+                    Claude{a.next && <span className="account-next-label"> · следующий запрос</span>}
+                  </small>
+                </div>
+                {pill && <span className={`account-pill ${pill.cls}`}>{pill.label}</span>}
               </div>
-              {a.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
+              {a.limits.length === 0 && status === "ok" && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
+              {a.limits.map((l) => (
+                <AccountLimit key={l.window} limit={l} />
+              ))}
+              {errText && (
+                <p className="account-error-note" title={errText}>
+                  {errText}
+                </p>
+              )}
             </div>
-            {a.limits.length === 0 && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
-            {a.limits.map((l) => (
-              <AccountLimit key={l.window} limit={l} />
-            ))}
-          </div>
-        ))}
+          );
+        })}
         {codex && <SubscriptionCard title="Codex" sub={codex} />}
         {antigravity && <SubscriptionCard title="Gemini" sub={antigravity} />}
       </div>
