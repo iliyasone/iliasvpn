@@ -488,7 +488,7 @@ function calendarWeeks(weeks: Week[], accounts: Account[], today: string): Calen
   for (let monday = mondayOf(today); monday >= first; monday = addDays(monday, -7)) {
     const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
     const seen = (date: string) => [...firstSeen.values()].filter((first) => first <= date).length;
-    const active = (date: string) => (date >= today ? Math.max(seen(date), liveCount) : seen(date));
+    const weekAccounts = dates[6] >= today ? liveCount : Math.max(1, ...dates.map(seen));
     const marks = new Map<string, { text: string; color: string }[]>();
     const mark = (date: string, text: string, color: string) => marks.set(date, [...(marks.get(date) ?? []), { text, color }]);
     const returns: string[] = [];
@@ -507,7 +507,7 @@ function calendarWeeks(weeks: Week[], accounts: Account[], today: string): Calen
         date,
         keys: [...(byDate.get(date) ?? new Map())].map(([id, e]) => ({ id, share: e.share, cost: e.cost })),
       })),
-      accounts: Math.max(1, ...dates.map(active)),
+      accounts: weekAccounts,
       marks,
       returns,
     });
@@ -550,7 +550,7 @@ function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[
   const total = (keys: DayKeys) => keys.reduce((s, k) => s + k.share, 0);
   const pace = week.accounts / 7;
   // One scale for all weeks, with room above the tallest bar for its label.
-  const scale = Math.max(...calendar.map((w) => w.accounts / 7), ...calendar.flatMap((w) => w.days.map((d) => total(d.keys)))) * 1.2;
+  const scale = Math.max(1 / 7, ...calendar.map((w) => w.accounts / 7), ...calendar.flatMap((w) => w.days.map((d) => total(d.keys)))) * 1.2;
 
   const days = week.days;
   const current = index === 0;
@@ -582,7 +582,7 @@ function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[
         </button>
       </div>
       <div className="chart-bars byday-bars weekbars">
-        <span className="weekbars-pace" style={{ bottom: `${(pace / scale) * 100}%` }} />
+        {pace > 0 && <span className="weekbars-pace" style={{ bottom: `${(pace / scale) * 100}%` }} />}
         {days.map((d, i) => {
           const t = total(d.keys);
           return (
@@ -617,15 +617,17 @@ function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[
           </span>
         ))}
       </div>
-      <p className="admin-meta weekbars-note">
-        Пунктир — ровный темп: {pct(pace)} в день
-        {week.returns.map((r) => (
-          <span key={r}>
-            <br />
-            {r}
-          </span>
-        ))}
-      </p>
+      {(pace > 0 || week.returns.length > 0) && (
+        <p className="admin-meta weekbars-note">
+          {pace > 0 && <>Пунктир — ровный темп: {pct(pace)} в день</>}
+          {week.returns.map((r, i) => (
+            <span key={r}>
+              {(pace > 0 || i > 0) && <br />}
+              {r}
+            </span>
+          ))}
+        </p>
+      )}
       <div className="byday-list">
         <p className="byday-title">
           <span>{dayTitle(days[sel].date, today)}</span>
