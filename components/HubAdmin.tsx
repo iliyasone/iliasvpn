@@ -75,6 +75,8 @@ interface Overview {
   codex?: Subscription | null;
   /** The Gemini models of Ilias's Antigravity subscription, or null before the hub first reached it. */
   antigravity?: Subscription | null;
+  /** The Claude models inside Ilias's Antigravity subscription, or null before the hub first reached them. */
+  antigravity_claude?: Subscription | null;
 }
 
 /** A subscription: plan, weekly (7d) and 5-hour (5h) limits, and when the hub last got them. */
@@ -303,7 +305,7 @@ export function HubAdmin({ hub }: { hub: string }) {
           </div>
         </section>
 
-        <Limits accounts={data.accounts ?? []} codex={data.codex ?? null} antigravity={data.antigravity ?? null} />
+        <Limits accounts={data.accounts ?? []} codex={data.codex ?? null} antigravity={data.antigravity ?? null} antigravityClaude={data.antigravity_claude ?? null} />
 
         <section className="section admin-week">
           <h2 className="section-title">Неделя по дням</h2>
@@ -666,9 +668,19 @@ const STATUS_PILLS: Partial<Record<AccountStatus, { label: string; cls: string }
 };
 
 /** Every limit card in one grid: the Claude accounts in the order the hub fills them (and which one takes the next
-    request), then Codex and Gemini. */
-function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: Subscription | null; antigravity: Subscription | null }) {
-  if (accounts.length === 0 && !codex && !antigravity) return null;
+    request), then Codex, Gemini and Claude inside Google's subscription. */
+function Limits({
+  accounts,
+  codex,
+  antigravity,
+  antigravityClaude,
+}: {
+  accounts: Account[];
+  codex: Subscription | null;
+  antigravity: Subscription | null;
+  antigravityClaude: Subscription | null;
+}) {
+  if (accounts.length === 0 && !codex && !antigravity && !antigravityClaude) return null;
   const activeAccounts = accounts.filter((a) => !isInactiveAccount(a));
   // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
   const left = activeAccounts.reduce((s, a) => {
@@ -732,6 +744,7 @@ function Limits({ accounts, codex, antigravity }: { accounts: Account[]; codex: 
         })}
         {codex && <SubscriptionCard title="Codex" sub={codex} />}
         {antigravity && <SubscriptionCard title="Gemini" sub={antigravity} />}
+        {antigravityClaude && <SubscriptionCard title="Claude · Google" sub={antigravityClaude} />}
       </div>
     </section>
   );

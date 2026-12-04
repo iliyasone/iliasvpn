@@ -1321,8 +1321,8 @@ code {
   }
 
   .admin-limits .accounts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 16px;
   }
 }
 
