@@ -1798,6 +1798,15 @@ code {
   text-overflow: ellipsis;
 }
 
+.account-flag {
+  flex: none;
+  width: 16px;
+  height: 12px;
+  border-radius: 2px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+}
+
 /* One line, so the limit rows of all cards start at the same height. */
 .account-title small {
   overflow: hidden;

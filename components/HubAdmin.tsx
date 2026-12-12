@@ -101,12 +101,21 @@ interface Account {
   id: string;
   name: string;
   color: string;
+  /** Optional ISO 3166-1 alpha-2 country code (e.g. "nl", "ca") of the account's exit IP. */
+  country?: string | null;
   blocked: boolean;
   status?: AccountStatus;
   error?: AccountError | null;
   /** The account a new request goes to. */
   next: boolean;
   limits: { window: string; utilization: number; reset: number | null; status: string | null }[];
+}
+
+const COUNTRY_RE = /^[a-z]{2}$/;
+
+function countryCode(code: string | null | undefined) {
+  const c = code?.trim().toLowerCase();
+  return c && COUNTRY_RE.test(c) ? c : null;
 }
 
 function accountStatus(a: Account): AccountStatus {
@@ -707,6 +716,7 @@ function Limits({
         {accounts.map((a) => {
           const status = accountStatus(a);
           const pill = STATUS_PILLS[status];
+          const country = countryCode(a.country);
           const errText =
             a.error && (status === "banned" || status === "auth" || status === "error")
               ? [a.error.http_status, a.error.message || a.error.code].filter(Boolean).join(" · ")
@@ -723,6 +733,17 @@ function Limits({
                     <span className="account-name" title={a.name}>
                       {a.name}
                     </span>
+                    {country && (
+                      <img
+                        className="account-flag"
+                        src={`https://flagcdn.com/24x18/${country}.png`}
+                        srcSet={`https://flagcdn.com/48x36/${country}.png 2x`}
+                        width={16}
+                        height={12}
+                        alt={country.toUpperCase()}
+                        title={country.toUpperCase()}
+                      />
+                    )}
                   </b>
                   <small>
                     Claude{a.next && <span className="account-next-label"> · следующий запрос</span>}
