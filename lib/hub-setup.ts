@@ -82,7 +82,121 @@ export function usageCommand(hub: string, key: string): string {
   return `curl -s ${hub}/hub/me.txt -H "Authorization: Bearer ${key}"`;
 }
 
-/** Personal link of a key: signs the browser in and opens /claude, else /codex, else /gemini, else the home page. */
-export function keyPageUrl(origin: string, key: string, access: { claude: boolean; codex?: boolean; gemini: boolean }): string {
-  return `${origin}/${access.claude ? "claude" : access.codex ? "codex" : access.gemini ? "gemini" : ""}?key=${key}`;
+/** Manual environment variables for Antigravity in T3 Code (Settings → Providers → Antigravity). */
+export function antigravityEnvSnippet(hub: string): string {
+  const base = hub.replace(/\/$/, "");
+  return [
+    `CLOUD_CODE_URL=${base}/agy/cc`,
+    `AICODE_ENDPOINT_URL=${base}/agy/aicode`,
+    `USER_INFO_OVERRIDE_URL=${base}/agy/userinfo`,
+    "AGY_ACP_FORCE_FILE_STORAGE=1",
+  ].join("\n");
+}
+
+/** One-command setup for Antigravity in T3 Code (writes hub token, installs --disable-telemetry wrapper, configures T3 settings). */
+export function antigravitySetupCommand(hub: string, key: string): string {
+  const base = hub.replace(/\/$/, "");
+  return `python3 - <<'EOF'
+import json, os, pathlib, stat
+
+home = pathlib.Path.home()
+hub = "${base}"
+key = "${key}"
+
+token_doc = {
+    "token": {
+        "access_token": key,
+        "token_type": "Bearer",
+        "refresh_token": "hub-managed",
+        "expiry": "2099-01-01T00:00:00Z",
+        "expires_in": 999999999,
+    },
+    "auth_method": "consumer",
+    "id_token_email": "hub@local",
+}
+auth_settings = {"auth": {"type": "oauth-personal"}}
+
+wrapper = home / ".local" / "bin" / "agy-hub"
+wrapper.parent.mkdir(parents=True, exist_ok=True)
+wrapper.write_text(
+    "#!/bin/sh\\n"
+    'AGY="\${AGY_REAL_BIN:-\$(PATH="\$HOME/.local/bin:\$HOME/.antigravity/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH" command -v agy)}"\\n'
+    '[ -n "\$AGY" ] || { echo "agy not found in PATH" >&2; exit 127; }\\n'
+    'if [ "\$1" = "acp" ]; then\\n'
+    "  shift\\n"
+    '  exec "\$AGY" acp --disable-telemetry "\$@"\\n'
+    "fi\\n"
+    'exec "\$AGY" "\$@"\\n'
+)
+wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+def seed_profile(d: pathlib.Path):
+    d.mkdir(parents=True, exist_ok=True)
+    tf = d / "antigravity-oauth-token"
+    tf.write_text(json.dumps(token_doc, indent=2) + "\\n")
+    os.chmod(tf, 0o600)
+    (d / "settings.json").write_text(json.dumps(auth_settings, indent=2) + "\\n")
+
+seed_profile(home / ".gemini" / "antigravity-cli")
+
+candidates = [
+    home / ".t3" / "userdata",
+    home / "Library" / "Application Support" / "T3 Code" / "userdata",
+]
+t3_dirs = [d for d in candidates if d.exists()] or [candidates[0]]
+default_hash = "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32"
+env_updates = {
+    "CLOUD_CODE_URL": f"{hub}/agy/cc",
+    "AICODE_ENDPOINT_URL": f"{hub}/agy/aicode",
+    "USER_INFO_OVERRIDE_URL": f"{hub}/agy/userinfo",
+    "AGY_ACP_FORCE_FILE_STORAGE": "1",
+}
+
+for ud in t3_dirs:
+    ud.mkdir(parents=True, exist_ok=True)
+    ag_root = ud / "providers" / "antigravity"
+    targets = {ag_root / default_hash / "antigravity-acp"}
+    if ag_root.exists():
+        for child in ag_root.iterdir():
+            if child.is_dir():
+                targets.add(child / "antigravity-acp")
+    for t in targets:
+        seed_profile(t)
+
+    sf = ud / "settings.json"
+    data = json.loads(sf.read_text()) if sf.exists() else {}
+    pis = data.setdefault("providerInstances", {})
+    ag = pis.setdefault("antigravity", {"driver": "antigravity", "displayName": "Antigravity"})
+    ag["driver"] = "antigravity"
+    ag["enabled"] = True
+    cfg = ag.setdefault("config", {})
+    cfg["authMethod"] = "oauth-personal"
+    cfg["binaryPath"] = str(wrapper)
+    existing_env = [e for e in (ag.get("environment") or []) if isinstance(e, dict) and e.get("name") not in env_updates]
+    for k_name, k_val in env_updates.items():
+        existing_env.append({"name": k_name, "value": k_val, "sensitive": False})
+    ag["environment"] = existing_env
+    tmp = sf.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\\n")
+    tmp.replace(sf)
+    print(f"Antigravity -> {hub}/agy ({sf})")
+EOF`;
+}
+
+/** Personal link of a key: signs the browser in and opens /claude, else /codex, else /antigravity, else /gemini, else the home page. */
+export function keyPageUrl(
+  origin: string,
+  key: string,
+  access: { claude: boolean; codex?: boolean; antigravity?: boolean; gemini: boolean },
+): string {
+  const path = access.claude
+    ? "claude"
+    : access.codex
+      ? "codex"
+      : access.antigravity
+        ? "antigravity"
+        : access.gemini
+          ? "gemini"
+          : "";
+  return `${origin}/${path}?key=${key}`;
 }

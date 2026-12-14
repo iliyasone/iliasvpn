@@ -32,13 +32,15 @@ export interface GeminiUsage {
   total: GeminiTotals;
 }
 
-/** Codex spend through the hub: today, the last 7 days, all time and models (per key). */
+/** Codex / Antigravity spend through the hub: today, the last 7 days, all time and models (per key). */
 export interface CodexUsage {
   today: HubTotals;
   week: HubTotals;
   total: HubTotals;
   models: { model: string; cost: number; requests: number }[];
 }
+
+export type AntigravityUsage = CodexUsage;
 
 export interface HubSubscription {
   plan: string | null;
@@ -54,9 +56,10 @@ export interface HubKey {
   telegram: string | null;
   /** Hex color of the key in charts and the avatar. */
   color: string;
-  /** What the key opens: Claude (/claude), Codex (/codex), Gemini (/gemini), BlancVPN page, admin. */
+  /** What the key opens: Claude (/claude), Codex (/codex), Antigravity (/antigravity), Gemini (/gemini), BlancVPN page, admin. */
   claude: boolean;
   codex?: boolean;
+  antigravity?: boolean;
   gemini: boolean;
   blancvpn: boolean;
   admin: boolean;
@@ -67,9 +70,10 @@ export interface HubKey {
   today: HubTotals;
   week: HubTotals;
   total: HubTotals;
-  daily: { date: string; cost: number; codex?: number; gemini?: number }[];
+  daily: { date: string; cost: number; codex?: number; antigravity?: number; gemini?: number }[];
   models: { model: string; cost: number; requests: number }[];
   codex_usage?: CodexUsage;
+  antigravity_usage?: AntigravityUsage;
   gemini_usage: GeminiUsage;
   /** Estimated part of the account weekly limit this key used this week (0..1). */
   week_limit: number;
@@ -91,6 +95,10 @@ export interface HubMe {
   week_returned?: { share: number; at: number } | null;
   /** Codex subscription limits, or null before the hub first reached ChatGPT. */
   codex?: HubSubscription | null;
+  /** Antigravity Gemini subscription limits, or null before first poll. */
+  antigravity?: HubSubscription | null;
+  /** Antigravity Claude/3p subscription limits, or null before first poll. */
+  antigravity_claude?: HubSubscription | null;
 }
 
 export interface HubOverview {
@@ -99,8 +107,9 @@ export interface HubOverview {
   week_start: number;
   week: HubTotals;
   today: HubTotals;
-  daily: { date: string; cost: number; codex?: number; gemini?: number }[];
+  daily: { date: string; cost: number; codex?: number; antigravity?: number; gemini?: number }[];
   codex_usage?: CodexUsage;
+  antigravity_usage?: AntigravityUsage;
   gemini: GeminiUsage;
 }
 
