@@ -32,6 +32,21 @@ export interface GeminiUsage {
   total: GeminiTotals;
 }
 
+/** Codex spend through the hub: today, the last 7 days, all time and models (per key). */
+export interface CodexUsage {
+  today: HubTotals;
+  week: HubTotals;
+  total: HubTotals;
+  models: { model: string; cost: number; requests: number }[];
+}
+
+export interface HubSubscription {
+  plan: string | null;
+  blocked: boolean;
+  updated_at: number;
+  limits: { window: string; utilization: number; reset: number | null; status?: string | null }[];
+}
+
 export interface HubKey {
   id: number;
   name: string;
@@ -39,8 +54,9 @@ export interface HubKey {
   telegram: string | null;
   /** Hex color of the key in charts and the avatar. */
   color: string;
-  /** What the key opens: Claude (Claude Code through the hub and /claude), Gemini (the proxy and /gemini), BlancVPN page, admin. */
+  /** What the key opens: Claude (/claude), Codex (/codex), Gemini (/gemini), BlancVPN page, admin. */
   claude: boolean;
+  codex?: boolean;
   gemini: boolean;
   blancvpn: boolean;
   admin: boolean;
@@ -51,8 +67,9 @@ export interface HubKey {
   today: HubTotals;
   week: HubTotals;
   total: HubTotals;
-  daily: { date: string; cost: number }[];
+  daily: { date: string; cost: number; codex?: number; gemini?: number }[];
   models: { model: string; cost: number; requests: number }[];
+  codex_usage?: CodexUsage;
   gemini_usage: GeminiUsage;
   /** Estimated part of the account weekly limit this key used this week (0..1). */
   week_limit: number;
@@ -72,6 +89,8 @@ export interface HubMe {
   week_start: number;
   /** Part of the weekly limit Anthropic gave back mid-week (0..1) and when; null if none. */
   week_returned?: { share: number; at: number } | null;
+  /** Codex subscription limits, or null before the hub first reached ChatGPT. */
+  codex?: HubSubscription | null;
 }
 
 export interface HubOverview {
@@ -80,7 +99,8 @@ export interface HubOverview {
   week_start: number;
   week: HubTotals;
   today: HubTotals;
-  daily: { date: string; cost: number }[];
+  daily: { date: string; cost: number; codex?: number; gemini?: number }[];
+  codex_usage?: CodexUsage;
   gemini: GeminiUsage;
 }
 
