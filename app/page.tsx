@@ -4,7 +4,7 @@ import { currentViewer, viewerCan } from "@/lib/session";
 
 export default async function HomePage() {
   const viewer = await currentViewer();
-  const show = (s: "blancvpn" | "claude" | "gemini") => !viewer || viewerCan(viewer, s);
+  const show = (s: "blancvpn" | "claude" | "codex" | "gemini") => !viewer || viewerCan(viewer, s);
 
   return (
     <div className="container">
@@ -19,6 +19,12 @@ export default async function HomePage() {
         {show("claude") && (
           <Link href="/claude" className="home-card home-card-claude">
             <img src="/logos/claude.png" alt="Claude" />
+          </Link>
+        )}
+        {show("codex") && (
+          <Link href="/codex" className="home-card home-card-codex">
+            <img src="/logos/codex.svg" alt="" />
+            <span>Codex</span>
           </Link>
         )}
         {show("gemini") && (
