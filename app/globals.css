@@ -165,17 +165,20 @@ code {
 }
 
 .home-card-ciao,
-.home-card-codex {
+.home-card-codex,
+.home-card-antigravity {
   gap: 10px;
 }
 
 .home-card-ciao img,
-.home-card-codex img {
+.home-card-codex img,
+.home-card-antigravity img {
   width: 38px;
 }
 
 .home-card-ciao span,
-.home-card-codex span {
+.home-card-codex span,
+.home-card-antigravity span {
   font-size: 30px;
   font-weight: 700;
   letter-spacing: -0.02em;

@@ -16,7 +16,7 @@ import {
   type Limit,
   type Totals,
 } from "./HubUsage";
-import { codexSetupCommand, keyPageUrl, setupCommand, usageCommand } from "@/lib/hub-setup";
+import { antigravitySetupCommand, codexSetupCommand, keyPageUrl, setupCommand, usageCommand } from "@/lib/hub-setup";
 
 interface Day {
   date: string;
@@ -24,6 +24,8 @@ interface Day {
   cost: number;
   /** Codex, dollars. */
   codex?: number;
+  /** Antigravity, dollars. */
+  antigravity?: number;
   /** Gemini, dollars. */
   gemini: number;
 }
@@ -42,6 +44,7 @@ interface Key {
   color: string;
   claude: boolean;
   codex?: boolean;
+  antigravity?: boolean;
   gemini: boolean;
   blancvpn: boolean;
   admin: boolean;
@@ -58,6 +61,7 @@ interface Key {
   models: { model: string; cost: number; requests: number }[];
   week_limit: number;
   codex_usage?: CodexUsage;
+  antigravity_usage?: CodexUsage;
   gemini_usage: GeminiUsage;
 }
 
@@ -80,6 +84,7 @@ interface Overview {
   total: Totals;
   daily: Day[];
   codex_usage?: CodexUsage;
+  antigravity_usage?: CodexUsage;
   gemini: GeminiUsage;
   /** Claude accounts in the order the hub fills them. */
   accounts?: Account[];
@@ -152,7 +157,7 @@ interface Week {
   days: { date: string; keys: { id: number | null; share: number; cost: number }[] }[];
 }
 
-/** Spend of one person or key, Claude, Codex and Gemini together. */
+/** Spend of one person or key, Claude, Codex, Antigravity and Gemini together. */
 interface Spend {
   today: number;
   days7: number;
@@ -160,6 +165,8 @@ interface Spend {
   claudeTotal: number;
   codexTotal: number;
   codexRequests: number;
+  antigravityTotal: number;
+  antigravityRequests: number;
   geminiTotal: number;
   minutes: number;
   weekLimit: number;
@@ -187,7 +194,7 @@ function origin() {
 }
 
 function dayTotal(d: Day) {
-  return d.cost + (d.codex ?? 0) + (d.gemini ?? 0);
+  return d.cost + (d.codex ?? 0) + (d.antigravity ?? 0) + (d.gemini ?? 0);
 }
 
 function spendOf(keys: Key[]): Spend {
@@ -197,15 +204,28 @@ function spendOf(keys: Key[]): Spend {
   }));
   const sum = (f: (k: Key) => number) => keys.reduce((s, k) => s + f(k), 0);
   const lasts = keys
-    .flatMap((k) => [k.total.last_used_at, k.codex_usage?.total.last_used_at, k.gemini_usage.total.last_used_at])
+    .flatMap((k) => [
+      k.total.last_used_at,
+      k.codex_usage?.total.last_used_at,
+      k.antigravity_usage?.total.last_used_at,
+      k.gemini_usage.total.last_used_at,
+    ])
     .filter((t): t is number => !!t);
   return {
     today: daily.length ? daily[daily.length - 1].cost : 0,
     days7: daily.slice(-7).reduce((s, d) => s + d.cost, 0),
-    total: sum((k) => k.total.cost + (k.codex_usage?.total.cost ?? 0) + k.gemini_usage.total.cost),
+    total: sum(
+      (k) =>
+        k.total.cost +
+        (k.codex_usage?.total.cost ?? 0) +
+        (k.antigravity_usage?.total.cost ?? 0) +
+        k.gemini_usage.total.cost,
+    ),
     claudeTotal: sum((k) => k.total.cost),
     codexTotal: sum((k) => k.codex_usage?.total.cost ?? 0),
     codexRequests: sum((k) => k.codex_usage?.total.requests ?? 0),
+    antigravityTotal: sum((k) => k.antigravity_usage?.total.cost ?? 0),
+    antigravityRequests: sum((k) => k.antigravity_usage?.total.requests ?? 0),
     geminiTotal: sum((k) => k.gemini_usage.total.cost),
     minutes: sum((k) => k.gemini_usage.total.minutes),
     weekLimit: sum((k) => k.week_limit),
@@ -314,6 +334,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   const mains = all.map((p) => p.main);
   const g = data.gemini;
   const cx = data.codex_usage;
+  const ag = data.antigravity_usage;
 
   const rowProps = { hub, busy, mains, onUpdate: update, onAct: act };
 
@@ -323,14 +344,27 @@ export function HubAdmin({ hub }: { hub: string }) {
         <section className="section admin-spend">
           <h2 className="section-title">Расход</h2>
           <div className="stats">
-            <Stat label="Сегодня" claude={data.today.cost} codex={cx?.today.cost ?? 0} gemini={g.today.cost} />
+            <Stat
+              label="Сегодня"
+              claude={data.today.cost}
+              codex={cx?.today.cost ?? 0}
+              antigravity={ag?.today.cost ?? 0}
+              gemini={g.today.cost}
+            />
             <Stat
               label="7 дней"
               claude={data.daily.slice(-7).reduce((s, d) => s + d.cost, 0)}
               codex={data.daily.slice(-7).reduce((s, d) => s + (d.codex ?? 0), 0)}
+              antigravity={data.daily.slice(-7).reduce((s, d) => s + (d.antigravity ?? 0), 0)}
               gemini={data.daily.slice(-7).reduce((s, d) => s + d.gemini, 0)}
             />
-            <Stat label="Всё время" claude={data.total.cost} codex={cx?.total.cost ?? 0} gemini={g.total.cost} />
+            <Stat
+              label="Всё время"
+              claude={data.total.cost}
+              codex={cx?.total.cost ?? 0}
+              antigravity={ag?.total.cost ?? 0}
+              gemini={g.total.cost}
+            />
           </div>
         </section>
 
@@ -414,20 +448,33 @@ export function HubAdmin({ hub }: { hub: string }) {
       </section>
 
       <p className="step-note">
-        Claude и Codex — цена тех же токенов по тарифам API, только запросы через хаб; проценты лимита — по всему аккаунту, включая работу
+        Claude, Codex и Antigravity — цена тех же токенов по тарифам API, только запросы через хаб; проценты лимита — по всему аккаунту, включая работу
         без хаба. Gemini — по минутам звука: диктовка $0.009 за минуту, файл $0.005. «7 дней» и «Сегодня» — по московскому времени.
       </p>
     </>
   );
 }
 
-function Stat({ label, claude, codex, gemini }: { label: string; claude: number; codex: number; gemini: number }) {
+function Stat({
+  label,
+  claude,
+  codex,
+  antigravity,
+  gemini,
+}: {
+  label: string;
+  claude: number;
+  codex: number;
+  antigravity: number;
+  gemini: number;
+}) {
   return (
     <div className="stat">
       <span className="stat-label">{label}</span>
-      <span className="stat-value">{money(claude + codex + gemini)}</span>
+      <span className="stat-value">{money(claude + codex + antigravity + gemini)}</span>
       <span className="stat-sub">Claude {money(claude)}</span>
       {codex > 0 && <span className="stat-sub">Codex {money(codex)}</span>}
+      {antigravity > 0 && <span className="stat-sub">Antigravity {money(antigravity)}</span>}
       <span className="stat-sub">Gemini {money(gemini)}</span>
     </div>
   );
@@ -849,6 +896,7 @@ function dayTitle(date: string, today: string) {
 const SERVICES = [
   ["claude", "Claude"],
   ["codex", "Codex"],
+  ["antigravity", "Antigravity"],
   ["gemini", "Gemini"],
   ["blancvpn", "BlancVPN"],
 ] as const;
@@ -864,7 +912,7 @@ function NewKey({
 }) {
   const [name, setName] = useState("");
   const [telegram, setTelegram] = useState("");
-  const [access, setAccess] = useState({ claude: true, codex: false, gemini: false, blancvpn: false });
+  const [access, setAccess] = useState({ claude: true, codex: false, antigravity: false, gemini: false, blancvpn: false });
   const [created, setCreated] = useState<{ name: string; key: string; access: typeof access } | null>(null);
 
   async function submit(e: FormEvent) {
@@ -925,11 +973,14 @@ function NewKey({
             {created.access.claude && (
               <CopyButton
                 value={setupCommand(hub, created.key)}
-                label={created.access.codex ? "Копировать команду Claude" : "Копировать команду установки"}
+                label={created.access.codex || created.access.antigravity ? "Команда Claude" : "Копировать команду установки"}
               />
             )}
             {created.access.codex && (
-              <CopyButton value={codexSetupCommand(hub, created.key)} label="Копировать команду Codex" />
+              <CopyButton value={codexSetupCommand(hub, created.key)} label="Команда Codex" />
+            )}
+            {created.access.antigravity && (
+              <CopyButton value={antigravitySetupCommand(hub, created.key)} label="Команда Antigravity" />
             )}
           </div>
         </div>
@@ -996,6 +1047,13 @@ function PersonRow({ p, open, onToggle, ...props }: RowProps & { p: Person; open
                   <span className="stat-label">Codex, всё время</span>
                   <span className="stat-value">{money(spend.codexTotal)}</span>
                   <span className="stat-sub">{spend.codexRequests.toLocaleString("ru-RU")} запр.</span>
+                </div>
+              )}
+              {spend.antigravityTotal > 0 && (
+                <div className="stat">
+                  <span className="stat-label">Antigravity, всё время</span>
+                  <span className="stat-value">{money(spend.antigravityTotal)}</span>
+                  <span className="stat-sub">{spend.antigravityRequests.toLocaleString("ru-RU")} запр.</span>
                 </div>
               )}
               <div className="stat">
@@ -1123,13 +1181,19 @@ function KeyCard({ k, person, hub, busy, mains, onUpdate, onAct }: RowProps & { 
           </label>
         ))}
       </div>
-      <ModelList models={[...k.models, ...(k.codex_usage?.models ?? [])]} />
+      <ModelList models={[...k.models, ...(k.codex_usage?.models ?? []), ...(k.antigravity_usage?.models ?? [])]} />
       <div className="hub-actions">
         {!k.revoked_at && (
           <>
             <CopyButton value={keyPageUrl(origin(), k.key, k)} label="Ссылка" />
-            {k.claude && <CopyButton value={setupCommand(hub, k.key)} label={k.codex ? "Команда Claude" : "Команда установки"} />}
+            {k.claude && (
+              <CopyButton
+                value={setupCommand(hub, k.key)}
+                label={k.codex || k.antigravity ? "Команда Claude" : "Команда установки"}
+              />
+            )}
             {k.codex && <CopyButton value={codexSetupCommand(hub, k.key)} label="Команда Codex" />}
+            {k.antigravity && <CopyButton value={antigravitySetupCommand(hub, k.key)} label="Команда Antigravity" />}
             <CopyButton value={usageCommand(hub, k.key)} label="Команда расхода" />
             <CopyButton value={k.key} label="Ключ" />
           </>
