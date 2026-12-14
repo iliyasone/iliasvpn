@@ -52,14 +52,14 @@ supports_websockets = true`;
 export function codexSetupCommand(hub: string, key: string): string {
   const base = `${hub.replace(/\/$/, "")}/v1`;
   return `python3 - <<'EOF'
-import pathlib, re
+import pathlib, re, tomllib
 p = pathlib.Path.home() / ".codex" / "config.toml"
 p.parent.mkdir(parents=True, exist_ok=True)
 text = p.read_text() if p.exists() else ""
-m = re.search(r'(?m)^\\[', text)
+m = re.search(r'(?m)^\\s*\\[', text)
 head, tail = (text[:m.start()], text[m.start():]) if m else (text, "")
 head = re.sub(r'(?m)^\\s*model_provider\\s*=.*\\n?', '', head).strip()
-tail = re.sub(r'(?ms)^\\[model_providers\\.hub\\]\\n.*?(?=^\\[|\\Z)', '', tail).strip()
+tail = re.sub(r'(?ms)^\\s*\\[model_providers\\.hub(?:\\.[^\\]]+)?\\][^\\n]*\\n.*?(?=^\\s*\\[|\\Z)', '', tail).strip()
 section = '''[model_providers.hub]
 name = "OpenAI"
 base_url = "${base}"
@@ -71,7 +71,9 @@ parts = ['model_provider = "hub"' + ('\\n' + head if head else '')]
 if tail:
     parts.append(tail)
 parts.append(section.rstrip())
-p.write_text('\\n\\n'.join(parts) + '\\n')
+out = '\\n\\n'.join(parts) + '\\n'
+tomllib.loads(out)
+p.write_text(out)
 print("Codex -> ${base}")
 EOF`;
 }

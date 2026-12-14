@@ -66,69 +66,77 @@ export function CodexPage({ me }: { me: HubMe }) {
 
       <section className="section">
         <h2 className="section-title">Подключение</h2>
-        <dl className="conn">
-          <dt>Эндпоинт</dt>
-          <dd className="email-chip">
-            <code>{endpoint}</code>
-            <CopyButton value={endpoint} label="Копировать" />
-          </dd>
-          <dt>Ключ · CODEX_API_KEY</dt>
-          <dd className="email-chip">
-            <code>
-              <Secret value={key.key} />
-            </code>
-            <CopyButton value={key.key} label="Копировать" />
-          </dd>
-        </dl>
+        {!key.codex ? (
+          <p className="step-note">Для этого ключа доступ к Codex не включён — включите флаг Codex в админке, чтобы подключиться.</p>
+        ) : (
+          <dl className="conn">
+            <dt>Эндпоинт</dt>
+            <dd className="email-chip">
+              <code>{endpoint}</code>
+              <CopyButton value={endpoint} label="Копировать" />
+            </dd>
+            <dt>Ключ · CODEX_API_KEY</dt>
+            <dd className="email-chip">
+              <code>
+                <Secret value={key.key} />
+              </code>
+              <CopyButton value={key.key} label="Копировать" />
+            </dd>
+          </dl>
+        )}
       </section>
 
-      <section className="section">
-        <h2 className="section-title">T3 Code</h2>
-        <ol className="steps">
-          <li className="step">
-            <div className="step-body">
-              <p className="step-lead">Settings → Providers → карточка Codex</p>
-              <p className="step-note">Входить в аккаунт OpenAI на этой машине не нужно.</p>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <p className="step-lead">Environment → Variables → Add variable</p>
-              <CodeBlock value={`CODEX_API_KEY=${key.key}`} secret={key.key} />
-              <p className="step-note">Ключ оставьте скрытым (sensitive).</p>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <p className="step-lead">Launch Arguments</p>
-              <CodeBlock value={launchArgs} />
-              <p className="step-note">Перенаправляет Codex на хаб по WebSocket без правки локального конфига.</p>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <p className="step-lead">Начните новый тред</p>
-              <p className="step-note">Новые треды Codex пойдут через хаб.</p>
-            </div>
-          </li>
-        </ol>
-      </section>
+      {key.codex && (
+        <>
+          <section className="section">
+            <h2 className="section-title">T3 Code</h2>
+            <ol className="steps">
+              <li className="step">
+                <div className="step-body">
+                  <p className="step-lead">Settings → Providers → карточка Codex</p>
+                  <p className="step-note">Входить в аккаунт OpenAI на этой машине не нужно.</p>
+                </div>
+              </li>
+              <li className="step">
+                <div className="step-body">
+                  <p className="step-lead">Environment → Variables → Add variable</p>
+                  <CodeBlock value={`CODEX_API_KEY=${key.key}`} secret={key.key} />
+                  <p className="step-note">Ключ оставьте скрытым (sensitive).</p>
+                </div>
+              </li>
+              <li className="step">
+                <div className="step-body">
+                  <p className="step-lead">Launch Arguments</p>
+                  <CodeBlock value={launchArgs} />
+                  <p className="step-note">Перенаправляет Codex на хаб по WebSocket без правки локального конфига.</p>
+                </div>
+              </li>
+              <li className="step">
+                <div className="step-body">
+                  <p className="step-lead">Начните новый тред</p>
+                  <p className="step-note">Новые треды Codex пойдут через хаб.</p>
+                </div>
+              </li>
+            </ol>
+          </section>
 
-      <section className="section">
-        <h2 className="section-title">Codex в терминале</h2>
-        <p className="step-note">Если нужен ещё и терминальный Codex — команда прописывает хаб в ~/.codex/config.toml.</p>
-        <Collapsible title="Команда установки и ручной config.toml">
-          <CodeBlock value={codexSetupCommand(HUB_URL, key.key)} secret={key.key} />
-          <p className="step-note">Или вручную в ~/.codex/config.toml:</p>
-          <CodeBlock value={codexConfigSnippet(HUB_URL, key.key)} secret={key.key} />
-        </Collapsible>
-      </section>
+          <section className="section">
+            <h2 className="section-title">Codex в терминале</h2>
+            <p className="step-note">Если нужен ещё и терминальный Codex — команда прописывает хаб в ~/.codex/config.toml.</p>
+            <Collapsible title="Команда установки и ручной config.toml">
+              <CodeBlock value={codexSetupCommand(HUB_URL, key.key)} secret={key.key} />
+              <p className="step-note">Или вручную в ~/.codex/config.toml:</p>
+              <CodeBlock value={codexConfigSnippet(HUB_URL, key.key)} secret={key.key} />
+            </Collapsible>
+          </section>
 
-      <section className="section">
-        <h2 className="section-title">Проверить с машины</h2>
-        <p className="step-note">Лимиты и расход этого ключа текстом:</p>
-        <CodeBlock value={usageCommand(HUB_URL, key.key)} secret={key.key} />
-      </section>
+          <section className="section">
+            <h2 className="section-title">Проверить с машины</h2>
+            <p className="step-note">Лимиты и расход этого ключа текстом:</p>
+            <CodeBlock value={usageCommand(HUB_URL, key.key)} secret={key.key} />
+          </section>
+        </>
+      )}
     </div>
   );
 }
