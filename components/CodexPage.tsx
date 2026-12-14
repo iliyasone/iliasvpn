@@ -9,6 +9,7 @@ import { codexConfigSnippet, codexLaunchArgs, codexSetupCommand, usageCommand } 
 
 const EMPTY_TOTAL = { cost: 0, requests: 0, tokens: 0, last_used_at: null };
 const WINDOW_NAMES: Record<string, string> = { "7d": "Неделя · весь аккаунт", "5h": "Лимит на 5 часов" };
+const STALE_SECONDS = 600;
 
 /** /codex for the signed-in key: Codex subscription limits, this key's spend, and T3 Code / CLI setup. */
 export function CodexPage({ me }: { me: HubMe }) {
@@ -17,6 +18,7 @@ export function CodexPage({ me }: { me: HubMe }) {
   const daily = key.daily.map((d) => ({ date: d.date, cost: d.codex ?? 0 }));
   const endpoint = `${HUB_URL}/v1`;
   const launchArgs = codexLaunchArgs(HUB_URL);
+  const stale = Boolean(me.codex && Date.now() / 1000 - me.codex.updated_at > STALE_SECONDS);
 
   return (
     <div className="container">
@@ -53,7 +55,8 @@ export function CodexPage({ me }: { me: HubMe }) {
         ) : (
           <p className="step-note">Лимиты появятся после опроса подписки Codex.</p>
         )}
-        <StatRow today={usage.today} week={usage.week} total={usage.total} />
+        {stale && me.codex && <p className="account-stale-note">данные от {when(me.codex.updated_at)} МСК</p>}
+        <StatRow today={usage.today} week={usage.week} total={usage.total} weekLabel="7 дней" />
         <Collapsible title="Расход ключа по дням и моделям">
           <DailyChart daily={daily} />
           <ModelList models={usage.models} />

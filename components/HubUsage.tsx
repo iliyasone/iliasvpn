@@ -191,10 +191,20 @@ export function LimitBars({ limits }: { limits: Limit[] }) {
   );
 }
 
-export function StatRow({ today, week, total }: { today: Totals; week: Totals; total?: Totals }) {
+export function StatRow({
+  today,
+  week,
+  total,
+  weekLabel = "Эта неделя",
+}: {
+  today: Totals;
+  week: Totals;
+  total?: Totals;
+  weekLabel?: string;
+}) {
   const cells: [string, Totals][] = [
     ["Сегодня", today],
-    ["Эта неделя", week],
+    [weekLabel, week],
   ];
   if (total) cells.push(["Всего", total]);
   return (

@@ -16,7 +16,7 @@ import {
   type Limit,
   type Totals,
 } from "./HubUsage";
-import { keyPageUrl, setupCommand, usageCommand } from "@/lib/hub-setup";
+import { codexSetupCommand, keyPageUrl, setupCommand, usageCommand } from "@/lib/hub-setup";
 
 interface Day {
   date: string;
@@ -922,7 +922,15 @@ function NewKey({
           <div className="admin-link">{keyPageUrl(origin(), created.key, created.access)}</div>
           <div className="latest-meta">
             <CopyButton value={keyPageUrl(origin(), created.key, created.access)} label="Копировать ссылку" />
-            <CopyButton value={setupCommand(hub, created.key)} label="Копировать команду установки" />
+            {created.access.claude && (
+              <CopyButton
+                value={setupCommand(hub, created.key)}
+                label={created.access.codex ? "Копировать команду Claude" : "Копировать команду установки"}
+              />
+            )}
+            {created.access.codex && (
+              <CopyButton value={codexSetupCommand(hub, created.key)} label="Копировать команду Codex" />
+            )}
           </div>
         </div>
       )}
@@ -1120,7 +1128,8 @@ function KeyCard({ k, person, hub, busy, mains, onUpdate, onAct }: RowProps & { 
         {!k.revoked_at && (
           <>
             <CopyButton value={keyPageUrl(origin(), k.key, k)} label="Ссылка" />
-            <CopyButton value={setupCommand(hub, k.key)} label="Команда установки" />
+            {k.claude && <CopyButton value={setupCommand(hub, k.key)} label={k.codex ? "Команда Claude" : "Команда установки"} />}
+            {k.codex && <CopyButton value={codexSetupCommand(hub, k.key)} label="Команда Codex" />}
             <CopyButton value={usageCommand(hub, k.key)} label="Команда расхода" />
             <CopyButton value={k.key} label="Ключ" />
           </>

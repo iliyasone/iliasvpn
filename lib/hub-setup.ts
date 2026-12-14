@@ -56,8 +56,10 @@ import pathlib, re
 p = pathlib.Path.home() / ".codex" / "config.toml"
 p.parent.mkdir(parents=True, exist_ok=True)
 text = p.read_text() if p.exists() else ""
-text = re.sub(r'(?ms)^\\[model_providers\\.hub\\]\\n.*?(?=^\\[|\\Z)', '', text)
-text = re.sub(r'(?m)^model_provider\\s*=.*\\n?', '', text)
+m = re.search(r'(?m)^\\[', text)
+head, tail = (text[:m.start()], text[m.start():]) if m else (text, "")
+head = re.sub(r'(?m)^\\s*model_provider\\s*=.*\\n?', '', head).strip()
+tail = re.sub(r'(?ms)^\\[model_providers\\.hub\\]\\n.*?(?=^\\[|\\Z)', '', tail).strip()
 section = '''[model_providers.hub]
 name = "OpenAI"
 base_url = "${base}"
@@ -65,8 +67,11 @@ wire_api = "responses"
 http_headers = { "Authorization" = "Bearer ${key}" }
 supports_websockets = true
 '''
-body = text.strip()
-p.write_text('model_provider = "hub"\\n' + (body + '\\n\\n' if body else '\\n') + section)
+parts = ['model_provider = "hub"' + ('\\n' + head if head else '')]
+if tail:
+    parts.append(tail)
+parts.append(section.rstrip())
+p.write_text('\\n\\n'.join(parts) + '\\n')
 print("Codex -> ${base}")
 EOF`;
 }
