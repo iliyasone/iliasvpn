@@ -124,8 +124,10 @@ export function AntigravityPage({ me }: { me: HubMe }) {
               </li>
               <li className="step">
                 <div className="step-body">
-                  <p className="step-lead">Перезапустите T3 Code и начните новый тред</p>
-                  <p className="step-note">Если хаб попросит обновить версию клиента — выполните в терминале <code>agy update</code>.</p>
+                  <p className="step-lead">Перезапустите T3 Code и откройте Open provider setup → Sign in</p>
+                  <p className="step-note">
+                    Входить в Google не придётся — T3 Code просто проверит токен хаба и сразу загрузит модели. Запускать <code>agy-hub</code> напрямую в терминале не нужно. Если хаб попросит обновить версию клиента — выполните <code>agy update</code>.
+                  </p>
                 </div>
               </li>
             </ol>
