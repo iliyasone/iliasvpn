@@ -120,6 +120,11 @@ wrapper = home / ".local" / "bin" / "agy-hub"
 wrapper.parent.mkdir(parents=True, exist_ok=True)
 wrapper.write_text(
     "#!/bin/sh\\n"
+    f'export CLOUD_CODE_URL="\${{CLOUD_CODE_URL:-{hub}/agy/cc}}"\\n'
+    f'export AICODE_ENDPOINT_URL="\${{AICODE_ENDPOINT_URL:-{hub}/agy/aicode}}"\\n'
+    f'export USER_INFO_OVERRIDE_URL="\${{USER_INFO_OVERRIDE_URL:-{hub}/agy/userinfo}}"\\n'
+    'export AGY_ACP_FORCE_FILE_STORAGE="\${AGY_ACP_FORCE_FILE_STORAGE:-1}"\\n'
+    'export AGY_CLI_FORCE_FILE_TOKEN_STORAGE="\${AGY_CLI_FORCE_FILE_TOKEN_STORAGE:-1}"\\n'
     'AGY="\${AGY_REAL_BIN:-\$(PATH="\$HOME/.local/bin:\$HOME/.antigravity/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH" command -v agy)}"\\n'
     '[ -n "\$AGY" ] || { echo "agy not found in PATH" >&2; exit 127; }\\n'
     'if [ "\$1" = "acp" ]; then\\n'
