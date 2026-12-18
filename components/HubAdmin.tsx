@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { addDays, localDate, midnights } from "./quotas";
+import { addDays, localDate, midnights, pct } from "./quotas";
 import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
 import {
@@ -10,7 +10,6 @@ import {
   ago,
   minutes,
   money,
-  pct,
   when,
   type GeminiTotals,
   type Totals,
@@ -517,7 +516,7 @@ function PersonRow({ p, open, onToggle, ...props }: RowProps & { p: Person; open
           <span className="people-col people-col-today">{money(spend.today)}</span>
           <span className="people-col people-col-days7">
             {money(spend.days7)}
-            {spend.weekLimit > 0 && <span className="admin-meta">Claude ≈{pct(spend.weekLimit)}</span>}
+            {spend.weekLimit > 0 && <span className="admin-meta">Claude {pct(spend.weekLimit, true)}</span>}
           </span>
           <span className="people-col people-col-total">{money(spend.total)}</span>
           <span className="people-chevron" aria-hidden>

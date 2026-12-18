@@ -43,8 +43,8 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
           </select>
         )}
         <strong title="Расход за выбранную неделю">
-          <small>За неделю</small>
-          {missing ? "—" : (!dollars && partial ? "≥" : approximate ? "≈" : "") + format(total)}
+          <small>Расход пн–вс</small>
+          {missing ? "—" : dollars ? spend(total) : partial ? "≥" + pct(total) : pct(total, approximate)}
         </strong>
       </header>
       <div className="daily-plot">
@@ -57,7 +57,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
           const label = future ? "" : !dollars && day.share == null && (day.cost > 0 || unknown) ? "—" : format(v);
           return (
             <button type="button" className="daily-col" key={day.day} onClick={() => pick(i)} aria-pressed={i === selected}
-              aria-label={`${dayNames[i]} ${short(day.day)} · ${label || "впереди"}`}
+              aria-label={[`${dayNames[i]} ${short(day.day)} · ${label || "впереди"}`, ...marks.map(r => `Сброс ${r.name} · ${r.label}`)].join(" · ")}
               title={[short(day.day), ...marks.map(r => `Сброс · ${r.name} · ${r.label}`)].join(" · ")}>
               {label && <b style={{ bottom: `calc(${100 * (bump ? pace : v) / max}% + 4px)` }}>{label}</b>}
               <span className="daily-bar" style={{ height: 100 * v / max + "%" }}>
@@ -70,7 +70,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
                 </span>}
               </span>
               <span className="daily-label">
-                {dayNames[i]} <em>{day.day.slice(8)}</em>
+                <span>{dayNames[i]}</span> {day.day.slice(8)}
                 {!!marks.length && <svg width="11" height="11" viewBox="0 0 16 16" aria-label="Сброс" fill="none" stroke="currentColor" strokeWidth="1.5">
                   <rect x="2" y="3" width="12" height="11" rx="2" /><path d="M5 1v4m6-4v4M2 7h12" />
                 </svg>}
@@ -84,7 +84,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
         {resets.filter(r => r.date === current.day).map(r => <p className="daily-meta" key={r.key}>Сброс · {r.name} · {r.label}</p>)}
         <div className="daily-detail">
           <b>{current.day === today ? "Сегодня" : dayNames[selected] + ", " + short(current.day)}</b>
-          {people.length > 1 && <span>{showShare && `${approximate ? "≈" : ""}${pct(current.share!)} · `}{money(current.cost)}</span>}
+          {people.length > 1 && <span>{showShare && `${pct(current.share!, approximate)} · `}{money(current.cost)}</span>}
         </div>
         {current.returned > 0 && <p className="daily-meta">Провайдер вернул {pct(current.returned)} лимита</p>}
 
@@ -92,7 +92,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
           <ul className="daily-people">
             {people.map(p => <li key={String(p.id)}>
               <span><i className="dot" style={{ background: p.color || "var(--rest)" }} />{p.name}</span>
-              <span>{showShare && p.share > 0 && <b>{approximate || people.length > 1 ? "≈" : ""}{pct(p.share)}</b>} {p.id !== null && money(p.cost)}</span>
+              <span>{showShare && p.share > 0 && <b>{pct(p.share, approximate || people.length > 1)}</b>} {p.id !== null && money(p.cost)}</span>
             </li>)}
           </ul>
         )}
@@ -143,9 +143,9 @@ export function UsageWeek({ accounts, today, current, zone, revision }: {
       <div className="usage-toolbar">
         <h2 className="section-title">Расход по дням</h2>
         <div className="usage-period">
-          <button type="button" disabled={!activity?.previous || activity.monday !== week} aria-label="Неделя раньше" onClick={() => move(-7)}>‹</button>
+          <button type="button" className="chip chip-small" disabled={!activity?.previous || activity.monday !== week} aria-label="Неделя раньше" onClick={() => move(-7)}>‹</button>
           <b>{short(week)} – {short(dates[6])}</b>
-          <button type="button" disabled={week >= current} aria-label="Неделя позже" onClick={() => move(7)}>›</button>
+          <button type="button" className="chip chip-small" disabled={week >= current} aria-label="Неделя позже" onClick={() => move(7)}>›</button>
         </div>
         {!dollars && charts.some(c => !c.unknown) && <span className="pace-key" title="Одна седьмая от суммарного недельного лимита">Ровный темп · 14,3% в день</span>}
         <div className="usage-unit">

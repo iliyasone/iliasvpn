@@ -81,11 +81,11 @@ export function until(ts: number, now: number) {
   return `через ${days} ${unit}${hours ? " " + hours + " ч" : ""}`;
 }
 
-export function pct(value: number) {
+export function pct(value: number, approximate = false) {
   const n = Math.round(value * 1000) / 10;
   if (n === 0 && value > 0) return "<0,1%";
   if (n === 100 && value < 1) return ">99,9%";
-  return String(n).replace(".", ",") + "%";
+  return (approximate && n !== 0 ? "≈" : "") + String(n).replace(".", ",") + "%";
 }
 
 export function left(w: WindowLimit | undefined, now: number) {
@@ -103,7 +103,7 @@ export function claudeBalance(accounts: Account[], now: number) {
     amount += value * a.weight;
     capacity += a.weight;
   }
-  return (group.some(a => a.estimated) ? "≈" : "") + pct(amount / capacity);
+  return pct(amount / capacity, group.some(a => a.estimated));
 }
 
 export function combine(activity: Activity, weights: Map<string, number>, day: string) {
@@ -163,8 +163,8 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
   if (!dollars) {
     if (missingPlan) notes.push("Неизвестен тариф");
     else if (unknown) notes.push("Нет замеров");
-    else if (partial) notes.push("Неполные данные");
-    if (estimated) notes.push("Оценка по расходам API");
+    else if (partial) notes.push("Есть пропуски");
+    if (estimated) notes.push("Оценка по API");
     if (pooled && !missingPlan) notes.push(scope.map(a => a.plan + " ×" + a.weight).join(" + "));
   }
   const resets = scope.flatMap(a => {

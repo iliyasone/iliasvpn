@@ -23,6 +23,8 @@ test("incomplete, exhausted and expired limits", () => {
   assert.equal(left(undefined, 20), null);
   assert.equal(left({...w, utilization: 0}, 25), 1);
   assert.equal(pct(.99997), ">99,9%");
+  assert.equal(pct(.0002, true), "<0,1%");
+  assert.equal(pct(.032, true), "≈3,2%");
   assert.equal(pct(1/7), "14,3%");
 });
 
