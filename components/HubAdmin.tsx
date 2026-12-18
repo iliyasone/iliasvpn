@@ -535,20 +535,20 @@ function PersonRow({ p, open, onToggle, ...props }: RowProps & { p: Person; open
               </div>
               {spend.codexTotal > 0 && (
                 <div className="stat">
-                  <span className="stat-label">Codex, всё время</span>
+                  <span className="stat-label">ChatGPT, всё время</span>
                   <span className="stat-value">{money(spend.codexTotal)}</span>
                   <span className="stat-sub">{spend.codexRequests.toLocaleString("ru-RU")} запр.</span>
                 </div>
               )}
               {spend.antigravityTotal > 0 && (
                 <div className="stat">
-                  <span className="stat-label">Antigravity, всё время</span>
+                  <span className="stat-label">Google AI, всё время</span>
                   <span className="stat-value">{money(spend.antigravityTotal)}</span>
                   <span className="stat-sub">{spend.antigravityRequests.toLocaleString("ru-RU")} запр.</span>
                 </div>
               )}
               <div className="stat">
-                <span className="stat-label">Gemini, всё время</span>
+                <span className="stat-label">Аудио Gemini, всё время</span>
                 <span className="stat-value">{money(spend.geminiTotal)}</span>
                 <span className="stat-sub">{minutes(spend.minutes)}</span>
               </div>

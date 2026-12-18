@@ -43,7 +43,6 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
           </select>
         )}
         <strong title="Расход за выбранную неделю">
-          <small>Расход пн–вс</small>
           {missing ? "—" : dollars ? spend(total) : partial ? "≥" + pct(total) : pct(total, approximate)}
         </strong>
       </header>
@@ -51,15 +50,15 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
         {!dollars && !missing && <i className="daily-pace" style={{ bottom: 100 * pace / max + "%" }} />}
         {days.map((day, i) => {
           const v = chart.values[i] ?? 0;
-          const bump = !dollars && !missing && pace > v && (pace-v) / max < .19;
           const future = day.day > today;
           const marks = resets.filter(r => r.date === day.day);
-          const label = future ? "" : !dollars && day.share == null && (day.cost > 0 || unknown) ? "—" : format(v);
+          const label = future ? "" : !dollars && day.share == null ? "—"
+            : !dollars && day.excluded ? "≥" + pct(v) : format(v);
           return (
             <button type="button" className="daily-col" key={day.day} onClick={() => pick(i)} aria-pressed={i === selected}
               aria-label={[`${dayNames[i]} ${short(day.day)} · ${label || "впереди"}`, ...marks.map(r => `Сброс ${r.name} · ${r.label}`)].join(" · ")}
               title={[short(day.day), ...marks.map(r => `Сброс · ${r.name} · ${r.label}`)].join(" · ")}>
-              {label && <b style={{ bottom: `calc(${100 * (bump ? pace : v) / max}% + 4px)` }}>{label}</b>}
+              {label && <b style={{ bottom: `calc(${100 * v / max}% + 4px)` }}>{label}</b>}
               <span className="daily-bar" style={{ height: 100 * v / max + "%" }}>
                 {v > 0 && <span className="daily-stack" aria-hidden>
                   {day.people.map(p => {

@@ -56,7 +56,7 @@ test("do not turn missing quota estimates into zero-cost days or invented Pro we
   const activity = { bars: [
     {account:"A",day:"today",people,returned:0,share:.3}, {account:"B",day:"today",people,returned:0,share:null}
   ], resets:[] };
-  const group=[{provider:"claude",id:"A",weight:10,limits:[]},{provider:"claude",id:"B",weight:5,limits:[]}];
+  const group=[{provider:"claude",status:"quota",id:"A",weight:10,limits:[]},{provider:"claude",status:"ok",id:"B",weight:5,limits:[]}];
   const chart = series(group, "", false, activity, ["today"]);
   assert.equal(chart.days[0].share,null);
   assert.equal(chart.days[0].cost,24);
@@ -66,6 +66,23 @@ test("do not turn missing quota estimates into zero-cost days or invented Pro we
   assert.equal(series(group, "", false, activity, ["today"]).days[0].share,null);
   assert.equal(series(group, "B", false, activity, ["today"]).days[0].share,.6);
   assert.equal(series(group, "", true, activity, ["today"]).total,24);
+});
+
+test("blocked accounts and unlinked spend cannot dilute the active Claude pool", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const group = [
+    {provider:"claude",id:"A",weight:10,status:"banned",limits:[]},
+    {provider:"claude",id:"B",weight:5,status:"ok",limits:[]}
+  ];
+  const bar = account => ({account,day:"d",returned:0,people:[{id:1,cost:12,share:.3}],share:.3});
+  const activity = { resets:[], bars:[bar("B")] };
+  assert.equal(series(group,"",false,activity,["d"]).total,.3);
+  activity.bars.push(bar("A"),bar("claude-history"));
+  const chart = series(group,"",false,activity,["d"]);
+  assert.equal(chart.total,.3);
+  assert.equal(chart.partial,true);
+  assert.equal(series(group,"",true,activity,["d"]).total,36);
+  assert.equal(series(group,"A",false,activity,["d"]).total,.3);
 });
 
 test("Google quotas are independent and API spend can be aggregated", async () => {

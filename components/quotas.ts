@@ -93,8 +93,12 @@ export function left(w: WindowLimit | undefined, now: number) {
   return Math.max(0, 1 - w.utilization);
 }
 
+function inPool(a: Account) {
+  return a.provider === "claude" && (a.status === "ok" || a.status === "quota");
+}
+
 export function claudeBalance(accounts: Account[], now: number) {
-  const group = accounts.filter(a => a.provider === "claude" && ["ok", "quota"].includes(a.status));
+  const group = accounts.filter(inPool);
   if (group.length < 2) return null;
   let amount = 0, capacity = 0;
   for (const a of group) {
@@ -109,12 +113,13 @@ export function claudeBalance(accounts: Account[], now: number) {
 export function combine(activity: Activity, weights: Map<string, number>, day: string) {
   const rows = new Map<number | null, Usage>();
   let total = 0, cost = 0, returned = 0;
-  let observed = false, estimated = false, missing = false;
+  let observed = false, estimated = false, missing = false, excluded = false;
   for (const b of activity.bars) {
     const weight = weights.get(b.account);
     if (weight === undefined || b.day !== day) continue;
-    if ((b.share == null && b.people.some(p => p.cost > 0)) || !weight) missing = true;
-    if (b.share != null) {
+    if (!weight) excluded ||= !!b.share || b.people.some(p => p.cost > 0);
+    else if (b.share == null && b.people.some(p => p.cost > 0)) missing = true;
+    if (weight && b.share != null) {
       total += weight * b.share;
       observed = true;
     }
@@ -128,7 +133,7 @@ export function combine(activity: Activity, weights: Map<string, number>, day: s
       rows.set(p.id, row);
     }
   }
-  return { day, share: observed && !missing ? total : null, cost, estimated, returned,
+  return { day, share: observed && !missing ? total : null, cost, estimated, returned, excluded,
     people: [...rows.values()].sort((a,b) => (a.id ?? -1) - (b.id ?? -1)) };
 }
 
@@ -140,7 +145,7 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     : accounts.length > 1 ? [["", "Все аккаунты"], ...accounts.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
   const selected = choices.find(([id]) => id === filter)?.[0] ?? choices[0]?.[0] ?? "";
   const group = accounts.filter(a => a.id === selected);
-  const scope = group.length ? group : accounts;
+  const scope = group.length ? group : provider === "claude" ? accounts.filter(inPool) : accounts;
   const pooled = scope.length > 1;
   const capacity = scope.reduce((s, a) => s + (a.weight ?? 0), 0);
   const missingPlan = pooled && scope.some(a => !a.weight);
@@ -151,9 +156,13 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     }
     if (google && (selected === "both" || selected === "antigravity-claude")) weights.set("antigravity-claude", 1);
   }
-  if (provider === "claude" && !selected) weights.set("claude-history", 0);
+  if (provider === "claude" && !selected) {
+    // Keep spend outside the active pool visible without inventing its share of today's capacity.
+    weights.set("claude-history", 0);
+    for (const a of accounts) if (!inPool(a)) weights.set(a.id, 0);
+  }
   const days = dates.map(day => combine(activity, weights, day));
-  const partial = days.some(d => d.cost > 0 && d.share == null);
+  const partial = days.some(d => d.excluded || (d.cost > 0 && d.share == null));
   const unknown = days.every(d => d.share == null);
   const estimated = days.some(d => d.estimated);
   const approximate = !dollars && (estimated || (pooled && scope.some(a => a.estimated)));

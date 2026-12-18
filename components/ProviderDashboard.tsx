@@ -36,18 +36,18 @@ function Limit({ item, label, now, main, linked, sharedReset }: {
   const stale = item && now - item.updated_at > 3600;
   const emptyLabel = item?.reset && item.reset <= now ? "Сброс прошёл" : "Нет замера";
   const weekly = main || item?.window === "7d";
-  const issue = linked && linked !== "ok" && linked !== "stale" ? statuses[linked] : "";
+  const blocked = linked === "quota" && known && item?.status === "rejected";
   return (
     <div className={`quota-line${main ? " quota-main" : ""}${stale ? " old-reading" : ""}${!known ? " unknown" : amount === 0 ? " empty" : ""}`}
       title={item ? `Замер · ${stamp(item.updated_at)}` : undefined}>
       <div>
-        <span>{linked && <img src={brands.claude[1]} width={14} height={14} alt="" />}{label}</span>
-        {issue && <span className={linked === "quota" ? "quota-wait" : "quota-alert"}>{issue}</span>}
+        <span>{linked && weekly && <img src={brands.claude[1]} width={14} height={14} alt="" />}{label}</span>
+        {blocked && <span className="quota-wait">Исчерпан</span>}
         {!weekly && reset && (
           <time title={stamp(reset)} dateTime={new Date(reset * 1000).toISOString()}>
             {sharedReset ? "Сброс с неделей" : item?.window === "5h"
               ? <>Сброс в {new Date(reset * 1000).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" })}
-                <span className="quick-time"> · {until(reset, now)}</span></>
+                {!blocked && <span className="quick-time"> · {until(reset, now)}</span>}</>
               : `Сброс · ${stamp(reset)}`}
           </time>
         )}
@@ -78,15 +78,18 @@ function AccountCard({ account: a, now, change }: {
   const short = a.limits.find(w => w.window === "5h");
   const linked = a.google_claude?.find(w => w.window === "7d");
   const update = week?.updated_at;
-  const stale = !update || now - update > 3600 || left(week, now) === null;
   const linkedOld = linked && (a.google_claude_status === "stale" || !update || update - linked.updated_at > 60);
-  const fableOld = fable && fable.utilization != null && update && update - fable.updated_at > 3600 && ago(update) !== ago(fable.updated_at);
+  const older = [short, fable].filter((w): w is WindowLimit =>
+    !!w && w.utilization != null && !!update && update - w.updated_at > 3600 && ago(update) !== ago(w.updated_at));
+  const stale = !update || linkedOld || [...a.limits, ...a.google_claude ?? []]
+    .some(w => now - w.updated_at > 3600 || left(w, now) === null);
   const details = [a.error?.http_status, a.error?.message || a.error?.code].filter(Boolean).join(" · ");
   const title = [brand, a.plan].filter(Boolean).join(" ");
   const flag = a.country && /^[a-z]{2}$/.test(a.country) ? a.country : null;
-  const exhausted = a.limits.some(w => w.status === "rejected" && left(w, now) != null);
+  const google = a.provider === "antigravity";
   const status = a.status !== "quota" ? statuses[a.status]
-    : a.provider === "antigravity" ? "Лимит Gemini" : exhausted ? "Исчерпан" : "Ограничен";
+    : week?.status === "rejected" && left(week, now) != null ? (google ? "Лимит Gemini" : "Исчерпан")
+    : short?.status === "rejected" && left(short, now) != null ? (google ? "Gemini · 5 ч" : "Лимит 5 ч") : "Ограничен";
   const label = a.provider === "antigravity" ? "Gemini · неделя" : a.provider === "codex" ? "ChatGPT + Codex · неделя" : "Неделя";
   useEffect(() => {
     if (!message) return;
@@ -134,7 +137,7 @@ function AccountCard({ account: a, now, change }: {
           </button>
           {a.monthly_usd != null && <span className="quota-price"
             title={a.estimated ? "Тариф оценён по расходу" : "Базовая цена в США за месяц"}>
-            ${a.monthly_usd}<small>/мес.</small>
+            {a.estimated && "≈"}${a.monthly_usd}<small>/мес.</small>
           </span>}
         </div>
       )}
@@ -145,7 +148,9 @@ function AccountCard({ account: a, now, change }: {
         : (fable || a.plan) && <Limit label="Fable" item={fable} now={now} sharedReset={fable?.reset === week?.reset} />)}
       {a.google_claude && <div className="quota-linked">
         <Limit label="Claude · неделя" item={linked} now={now} linked={a.google_claude_status ?? "ok"} />
-        {a.google_claude.filter(w => w.window === "5h").map(w => <Limit key={w.window} label="5 часов" item={w} now={now} />)}
+        {a.google_claude.filter(w => w.window === "5h").map(w => (
+          <Limit key={w.window} label="5 часов" item={w} now={now} linked={a.google_claude_status} />
+        ))}
       </div>}
       {details && <p className="quota-alert">{details}</p>}
       <div className={`quota-footer${stale ? " needs-update" : ""}`}>
@@ -153,7 +158,7 @@ function AccountCard({ account: a, now, change }: {
           {message || (pending ? "Обновление…" : <>
             {update ? `Замер ${ago(update)}` : "Нет данных"}
             {linkedOld && <small>Claude · замер {ago(linked.updated_at)}</small>}
-            {!!fableOld && <small>Fable · замер {ago(fable.updated_at)}</small>}
+            {older.map(w => <small key={w.window}>{w.window === "5h" ? "5 часов" : "Fable"} · замер {ago(w.updated_at)}</small>)}
           </>)}
         </div>
         <button type="button" onClick={() => save()} disabled={pending || editing}
