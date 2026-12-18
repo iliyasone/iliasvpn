@@ -207,9 +207,14 @@ export function ProviderDashboard() {
   }, []);
 
   useEffect(() => {
-    void load();
-    const t = setInterval(load, 30000);
-    return () => { clearInterval(t); request.current++; };
+    let active = true;
+    let timer: number;
+    async function poll() {
+      await load();
+      if (active) timer = window.setTimeout(poll, 30000);
+    }
+    void poll();
+    return () => { active = false; clearTimeout(timer); request.current++; };
   }, [load]);
 
   async function change(id: string, name?: string, plan?: string) {
