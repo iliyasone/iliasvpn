@@ -77,6 +77,8 @@ test("blocked accounts and unlinked spend cannot dilute the active Claude pool",
   const bar = account => ({account,day:"d",returned:0,people:[{id:1,cost:12,share:.3}],share:.3});
   const activity = { resets:[], bars:[bar("B")] };
   assert.equal(series(group,"",false,activity,["d"]).total,.3);
+  activity.bars.push({...bar("claude-history"), share:0, people:[]});
+  assert.equal(series(group,"",false,activity,["d"]).partial,false);
   activity.bars.push(bar("A"),bar("claude-history"));
   const chart = series(group,"",false,activity,["d"]);
   assert.equal(chart.total,.3);

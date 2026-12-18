@@ -129,7 +129,7 @@ export function combine(activity: Activity, weights: Map<string, number>, day: s
     if (weight === undefined || b.day !== day) continue;
     partial ||= !!b.partial;
     baseline += weight * (b.baseline ?? 0);
-    if (!weight) partial ||= b.share != null || !!b.baseline || b.people.some(p => p.cost > 0);
+    if (!weight) partial ||= !!b.share || !!b.baseline || b.people.some(p => p.cost > 0);
     else if (b.share == null && !b.baseline && b.people.some(p => p.cost > 0)) missing = true;
     if (weight && b.share != null) {
       total += weight * b.share;
