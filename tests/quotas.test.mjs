@@ -85,6 +85,19 @@ test("blocked accounts and unlinked spend cannot dilute the active Claude pool",
   assert.equal(series(group,"A",false,activity,["d"]).total,.3);
 });
 
+test("the historical pool survives new tiers and temporary provider errors", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const group = [
+    {provider:"claude",id:"A",weight:10,status:"ok",limits:[]},
+    {provider:"claude",id:"B",weight:5,status:"error",limits:[]}
+  ];
+  const activity = { resets:[], bars:[{account:"B",day:"d",returned:0,people:[],share:.6}] };
+  assert.equal(pct(series(group,"",false,activity,["d"]).total),"20%");
+  activity.claude_pool = [{id:"B",weight:5,plan:"Max"}];
+  assert.equal(pct(series(group,"",false,activity,["d"]).total),"60%");
+  assert.equal(claudeBalance(group,1),null);
+});
+
 test("Google quotas are independent and API spend can be aggregated", async () => {
   const { series } = await import("../components/quotas.ts");
   const google = [{id:"antigravity", provider:"antigravity", limits:[], google_claude:[]}];

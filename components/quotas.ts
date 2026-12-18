@@ -17,6 +17,7 @@ export interface Account {
   monthly_usd: number | null;
   estimated?: boolean;
   weight?: number;
+  fable?: "unconfirmed" | "credits_only";
   status: "ok" | "quota" | "auth" | "error" | "banned" | "disabled";
   next?: boolean;
   error?: { http_status?: number; code?: string; message?: string };
@@ -36,6 +37,8 @@ export interface Usage {
 export interface Activity {
   monday: string;
   previous: boolean;
+  claude_pool?: Pick<Account, "id" | "plan" | "weight" | "estimated">[];
+  pool_inferred?: boolean;
   resets: { account: string; ts: number }[];
   bars: { day: string; account: string; people: Usage[]; share: number | null; estimated: boolean; returned: number }[];
 }
@@ -94,12 +97,12 @@ export function left(w: WindowLimit | undefined, now: number) {
 }
 
 function inPool(a: Account) {
-  return a.provider === "claude" && (a.status === "ok" || a.status === "quota");
+  return a.provider === "claude" && a.status !== "banned" && a.status !== "disabled";
 }
 
 export function claudeBalance(accounts: Account[], now: number) {
   const group = accounts.filter(inPool);
-  if (group.length < 2) return null;
+  if (group.length < 2 || group.some(a => a.status === "error" || a.status === "auth")) return null;
   let amount = 0, capacity = 0;
   for (const a of group) {
     const value = left(a.limits.find(w => w.window === "7d"), now);
@@ -145,7 +148,8 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     : accounts.length > 1 ? [["", "Все аккаунты"], ...accounts.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
   const selected = choices.find(([id]) => id === filter)?.[0] ?? choices[0]?.[0] ?? "";
   const group = accounts.filter(a => a.id === selected);
-  const scope = group.length ? group : provider === "claude" ? accounts.filter(inPool) : accounts;
+  const allClaude = provider === "claude" && !selected;
+  const scope = group.length ? group : allClaude ? activity.claude_pool ?? accounts.filter(inPool) : accounts;
   const pooled = scope.length > 1;
   const capacity = scope.reduce((s, a) => s + (a.weight ?? 0), 0);
   const missingPlan = pooled && scope.some(a => !a.weight);
@@ -156,16 +160,17 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     }
     if (google && (selected === "both" || selected === "antigravity-claude")) weights.set("antigravity-claude", 1);
   }
-  if (provider === "claude" && !selected) {
-    // Keep spend outside the active pool visible without inventing its share of today's capacity.
+  if (allClaude) {
+    // Keep spend outside the selected pool visible without inventing a weight.
     weights.set("claude-history", 0);
-    for (const a of accounts) if (!inPool(a)) weights.set(a.id, 0);
+    for (const a of accounts) if (!weights.has(a.id)) weights.set(a.id, 0);
   }
   const days = dates.map(day => combine(activity, weights, day));
   const partial = days.some(d => d.excluded || (d.cost > 0 && d.share == null));
   const unknown = days.every(d => d.share == null);
   const estimated = days.some(d => d.estimated);
-  const approximate = !dollars && (estimated || (pooled && scope.some(a => a.estimated)));
+  const inferred = allClaude && activity.pool_inferred;
+  const approximate = !dollars && (estimated || inferred || (pooled && scope.some(a => a.estimated)));
   const values = days.map(d => dollars ? d.cost : d.share);
   const total = values.reduce<number>((s, v) => s + (v ?? 0), 0);
   const notes = [];
@@ -173,10 +178,11 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     if (missingPlan) notes.push("Неизвестен тариф");
     else if (unknown) notes.push("Нет замеров");
     else if (partial) notes.push("Есть пропуски");
-    if (estimated) notes.push("Оценка по API");
+    if (inferred && scope.length) notes.push("По активным в ту неделю");
+    else if (estimated) notes.push("Оценка по API");
     if (pooled && !missingPlan) notes.push(scope.map(a => a.plan + " ×" + a.weight).join(" + "));
   }
-  const resets = scope.flatMap(a => {
+  const resets = accounts.filter(a => scope.some(member => member.id === a.id)).flatMap(a => {
     const ids = google && selected === "both" ? [a.id, "antigravity-claude"]
       : [selected === "antigravity-claude" ? selected : a.id];
     return ids.flatMap(id => {

@@ -142,7 +142,7 @@ export function UsageWeek({ accounts, today, current, zone, revision }: {
   return (
     <section className="usage-week">
       <div className="usage-toolbar">
-        <h2 className="section-title">Расход за неделю</h2>
+        <h2 className="section-title">Расход с пн по вс</h2>
         <div className="usage-period">
           <button type="button" className="chip chip-small" disabled={!activity?.previous || activity.monday !== week} aria-label="Неделя раньше" onClick={() => move(-7)}>‹</button>
           <b>{short(week)} – {short(dates[6])}</b>

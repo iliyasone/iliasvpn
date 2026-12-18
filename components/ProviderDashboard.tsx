@@ -27,7 +27,7 @@ function Limit({ item, label, now, main, linked, sharedReset }: {
   label: string;
   now: number;
   main?: boolean;
-  linked?: Account["google_claude_status"];
+  linked?: boolean;
   sharedReset?: boolean;
 }) {
   const amount = left(item, now);
@@ -36,18 +36,16 @@ function Limit({ item, label, now, main, linked, sharedReset }: {
   const stale = item && now - item.updated_at > 3600;
   const emptyLabel = item?.reset && item.reset <= now ? "Сброс прошёл" : "Нет замера";
   const weekly = main || item?.window === "7d";
-  const blocked = linked === "quota" && known && item?.status === "rejected";
   return (
     <div className={`quota-line${main ? " quota-main" : ""}${stale ? " old-reading" : ""}${!known ? " unknown" : amount === 0 ? " empty" : ""}`}
       title={item ? `Замер · ${stamp(item.updated_at)}` : undefined}>
       <div>
         <span>{linked && weekly && <img src={brands.claude[1]} width={14} height={14} alt="" />}{label}</span>
-        {blocked && <span className="quota-wait">Исчерпан</span>}
         {!weekly && reset && (
           <time title={stamp(reset)} dateTime={new Date(reset * 1000).toISOString()}>
             {sharedReset ? "Сброс с неделей" : item?.window === "5h"
               ? <>Сброс в {new Date(reset * 1000).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" })}
-                {!blocked && <span className="quick-time"> · {until(reset, now)}</span>}</>
+                <span className="quick-time"> · {until(reset, now)}</span></>
               : `Сброс · ${stamp(reset)}`}
           </time>
         )}
@@ -88,7 +86,11 @@ function AccountCard({ account: a, now, change }: {
   const planChoice = a.estimated || !a.plan ? "auto" : a.plan;
   const flag = a.country && /^[a-z]{2}$/.test(a.country) ? a.country : null;
   const google = a.provider === "antigravity";
-  const status = a.status !== "quota" ? statuses[a.status]
+  const linkedBlocked = a.google_claude_status === "quota" &&
+    a.google_claude?.some(w => w.status === "rejected" && left(w, now) != null);
+  const status = linkedBlocked && a.status === "ok" ? (linked?.status === "rejected" ? "Лимит Claude" : "Claude · 5 ч")
+    : linkedBlocked && a.status === "quota" ? "Лимиты исчерпаны"
+    : a.status !== "quota" ? statuses[a.status]
     : week?.status === "rejected" && left(week, now) != null ? (google ? "Лимит Gemini" : "Исчерпан")
     : short?.status === "rejected" && left(short, now) != null ? (google ? "Gemini · 5 ч" : "Лимит 5 ч") : "Ограничен";
   const label = a.provider === "antigravity" ? "Gemini · неделя" : a.provider === "codex" ? "ChatGPT + Codex · неделя" : "Неделя";
@@ -119,7 +121,7 @@ function AccountCard({ account: a, now, change }: {
           <button type="button" className="plan-info" aria-expanded={info} onClick={() => setInfo(!info)}
             aria-label={`${title} · оценка тарифа`}><b>{brand} ≈{a.plan}</b></button>
         ) : <b>{title}</b>}
-        {status ? <span className={a.status === "quota" ? "quota-wait" : "quota-alert"}>{status}</span>
+        {status ? <span className={a.status === "quota" || linkedBlocked ? "quota-wait" : "quota-alert"}>{status}</span>
           : a.next && <span className="quota-next" title="Приоритет для нового сеанса">Следующий</span>}
       </div>
       {info && <p className="plan-hint">Тариф оценён по расходу Opus. Цена без налогов.</p>}
@@ -149,26 +151,26 @@ function AccountCard({ account: a, now, change }: {
           </button>
           {a.monthly_usd != null && <span className="quota-price"
             title={a.estimated ? "Тариф оценён по расходу" : "Базовая цена в США за месяц"}>
-            {a.estimated && "≈"}${a.monthly_usd}<small>/мес.</small>
+            {(a.estimated || google) && "≈"}${a.monthly_usd}<small>/мес.</small>
           </span>}
         </div>
       )}
       <Limit main label={label} item={week} now={now} />
       {short && <Limit label="5 часов" item={short} now={now} />}
-      {a.provider === "claude" && (a.plan === "Pro" && (!a.estimated || !fable)
-        ? <p className="quota-locked">Fable · только за кредиты</p>
+      {a.provider === "claude" && (a.plan === "Pro"
+        ? <p className="quota-locked">Fable · {a.fable === "unconfirmed" ? "уточните тариф" : "только за кредиты"}</p>
         : (fable || a.plan) && <Limit label="Fable" item={fable} now={now} sharedReset={fable?.reset === week?.reset} />)}
       {a.google_claude && <div className="quota-linked">
-        <Limit label="Claude · неделя" item={linked} now={now} linked={a.google_claude_status ?? "ok"} />
+        <Limit label="Claude · неделя" item={linked} now={now} linked />
         {a.google_claude.filter(w => w.window === "5h").map(w => (
-          <Limit key={w.window} label="5 часов" item={w} now={now} linked={a.google_claude_status} />
+          <Limit key={w.window} label="5 часов" item={w} now={now} />
         ))}
       </div>}
-      {details && <p className="quota-alert">{details}</p>}
       <div className={`quota-footer${stale ? " needs-update" : ""}`}>
         <div role="status" title={update ? stamp(update) : undefined}>
           {message || (pending ? "Обновление…" : <>
-            {update ? `Замер ${ago(update)}` : "Нет данных"}
+            {details && <p className="quota-alert">{details}</p>}
+            {update && `Замер ${ago(update)}`}
             {linkedOld && <small>Claude · замер {ago(linked.updated_at)}</small>}
             {older.map(w => <small key={w.window}>{w.window === "5h" ? "5 часов" : "Fable"} · замер {ago(w.updated_at)}</small>)}
           </>)}
@@ -214,9 +216,9 @@ export function ProviderDashboard() {
     const res = await adminData<ResponseData>(name === undefined ? "accounts/refresh" : "accounts/rename", { id, name, plan });
     request.current++;
     setAccounts(res.accounts);
-    if (name === undefined) bump(n => n + 1);
+    if (name === undefined || plan !== undefined) bump(n => n + 1);
     setNow(Date.now() / 1000);
-    setError("");
+    setError(res.warning ?? "");
     return res.message ?? null;
   }
 
