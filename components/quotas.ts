@@ -19,9 +19,10 @@ export interface Account {
   weight?: number;
   status: "ok" | "quota" | "auth" | "error" | "banned" | "disabled";
   next?: boolean;
-  error?: { message?: string };
+  error?: { http_status?: number; code?: string; message?: string };
   limits: WindowLimit[];
   google_claude?: WindowLimit[];
+  google_claude_status?: "ok" | "stale" | "quota" | "auth" | "error";
 }
 
 export interface Usage {
@@ -60,8 +61,8 @@ export function monday(day: string) {
 }
 
 // Resolve local midnights on the device, including DST and browser-specific time zone aliases.
-export function midnights(first: string) {
-  return Array.from({ length: 8 }, (_, i) => new Date(addDays(first, i) + "T00:00:00").getTime() / 1000);
+export function midnights(first: string, days = 7) {
+  return Array.from({ length: days + 1 }, (_, i) => new Date(addDays(first, i) + "T00:00:00").getTime() / 1000);
 }
 
 export function stamp(ts: number) {
@@ -93,12 +94,12 @@ export function left(w: WindowLimit | undefined, now: number) {
 }
 
 export function claudeBalance(accounts: Account[], now: number) {
-  const group = accounts.filter(a => a.provider === "claude");
+  const group = accounts.filter(a => a.provider === "claude" && ["ok", "quota"].includes(a.status));
   if (group.length < 2) return null;
   let amount = 0, capacity = 0;
   for (const a of group) {
     const value = left(a.limits.find(w => w.window === "7d"), now);
-    if (value == null || !a.weight || !["ok", "quota"].includes(a.status)) return null;
+    if (value == null || !a.weight) return null;
     amount += value * a.weight;
     capacity += a.weight;
   }
@@ -108,10 +109,11 @@ export function claudeBalance(accounts: Account[], now: number) {
 export function combine(activity: Activity, weights: Map<string, number>, day: string) {
   const rows = new Map<number | null, Usage>();
   let total = 0, cost = 0, returned = 0;
-  let observed = false, estimated = false;
+  let observed = false, estimated = false, missing = false;
   for (const b of activity.bars) {
     const weight = weights.get(b.account);
-    if (!weight || b.day !== day) continue;
+    if (weight === undefined || b.day !== day) continue;
+    if ((b.share == null && b.people.some(p => p.cost > 0)) || !weight) missing = true;
     if (b.share != null) {
       total += weight * b.share;
       observed = true;
@@ -126,7 +128,58 @@ export function combine(activity: Activity, weights: Map<string, number>, day: s
       rows.set(p.id, row);
     }
   }
-  return { day, share: observed ? total : null, cost, estimated, returned, people: [...rows.values()] };
+  return { day, share: observed && !missing ? total : null, cost, estimated, returned,
+    people: [...rows.values()].sort((a,b) => (a.id ?? -1) - (b.id ?? -1)) };
+}
+
+export function series(accounts: Account[], filter: string, dollars: boolean, activity: Activity, dates: string[]) {
+  const provider = accounts[0].provider;
+  const google = provider === "antigravity" && !!accounts[0].google_claude;
+  const choices = google
+    ? [...(dollars ? [["both", "Все модели"]] : []), ["gemini", "Gemini"], ["antigravity-claude", "Claude"]]
+    : accounts.length > 1 ? [["", "Все аккаунты"], ...accounts.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
+  const selected = choices.find(([id]) => id === filter)?.[0] ?? choices[0]?.[0] ?? "";
+  const group = accounts.filter(a => a.id === selected);
+  const scope = group.length ? group : accounts;
+  const pooled = scope.length > 1;
+  const capacity = scope.reduce((s, a) => s + (a.weight ?? 0), 0);
+  const missingPlan = pooled && scope.some(a => !a.weight);
+  const weights = new Map<string, number>();
+  for (const a of scope) {
+    if (selected !== "antigravity-claude") {
+      weights.set(a.id, missingPlan ? 0 : pooled ? a.weight! / capacity : 1);
+    }
+    if (google && (selected === "both" || selected === "antigravity-claude")) weights.set("antigravity-claude", 1);
+  }
+  if (provider === "claude" && !selected) weights.set("claude-history", 0);
+  const days = dates.map(day => combine(activity, weights, day));
+  const partial = days.some(d => d.cost > 0 && d.share == null);
+  const unknown = days.every(d => d.share == null);
+  const estimated = days.some(d => d.estimated);
+  const approximate = !dollars && (estimated || (pooled && scope.some(a => a.estimated)));
+  const values = days.map(d => dollars ? d.cost : d.share);
+  const total = values.reduce<number>((s, v) => s + (v ?? 0), 0);
+  const notes = [];
+  if (!dollars) {
+    if (missingPlan) notes.push("Неизвестен тариф");
+    else if (unknown) notes.push("Нет замеров");
+    else if (partial) notes.push("Неполные данные");
+    if (estimated) notes.push("Оценка по расходам API");
+    if (pooled && !missingPlan) notes.push(scope.map(a => a.plan + " ×" + a.weight).join(" + "));
+  }
+  const resets = scope.flatMap(a => {
+    const ids = google && selected === "both" ? [a.id, "antigravity-claude"]
+      : [selected === "antigravity-claude" ? selected : a.id];
+    return ids.flatMap(id => {
+      const claude = id === "antigravity-claude";
+      const r = (claude ? a.google_claude : a.limits)?.find(w => w.window === "7d")?.reset;
+      const times = activity.resets.filter(item => item.account === id).map(item => item.ts);
+      if (r && !times.includes(r)) times.push(r);
+      const name = google ? (claude ? "Claude" : "Gemini") : a.name;
+      return times.map(t => ({ key: id + t, name, date: localDate(t), label: stamp(t) }));
+    });
+  });
+  return { provider, choices, selected, days, values, total, partial, approximate, unknown, notes, resets };
 }
 
 export async function adminData<T>(path: string, body?: object): Promise<T> {

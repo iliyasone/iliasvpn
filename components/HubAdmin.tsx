@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { addDays, localDate, midnights } from "./quotas";
 import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
 import {
@@ -189,7 +190,11 @@ export function HubAdmin({ hub }: { hub: string }) {
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/hub/admin/keys", { cache: "no-store" }).catch(() => null);
+    const first = addDays(localDate(Date.now() / 1000), -29);
+    const query = new URLSearchParams({ first, days: midnights(first, 30).join(",") });
+    const res = await fetch("/api/hub/admin/keys?" + query, {
+      cache: "no-store", signal: AbortSignal.timeout(45000),
+    }).catch(() => null);
     if (!res) return setError("Сайт не отвечает.");
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return setError(body.error ?? `Ошибка ${res.status}`);
@@ -199,7 +204,7 @@ export function HubAdmin({ hub }: { hub: string }) {
 
   useEffect(() => {
     load();
-    const t = window.setInterval(load, 30_000);
+    const t = window.setInterval(load, 60_000);
     return () => window.clearInterval(t);
   }, [load]);
 
@@ -236,7 +241,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   }
 
   if (!data) {
-    return <p className={error ? "admin-error" : "step-note"}>{error ?? "Загружаю…"}</p>;
+    return error ? <p className="admin-error">{error}</p> : null;
   }
 
   const everyone = people(data.keys).sort(
@@ -256,7 +261,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   return (
     <>
       <section className="section admin-spend">
-        <h2 className="section-title">Расход по ценам API · МСК</h2>
+        <h2 className="section-title">По ценам API</h2>
         <div className="stats">
           <Stat
             label="Сегодня"
@@ -373,8 +378,8 @@ function Stat({
       <span className="stat-label">{label}</span>
       <span className="stat-value">{money(claude + codex + antigravity + gemini)}</span>
       <span className="stat-sub">Claude {money(claude)}</span>
-      {codex > 0 && <span className="stat-sub">Codex {money(codex)}</span>}
-      {antigravity > 0 && <span className="stat-sub">Antigravity {money(antigravity)}</span>}
+      {codex > 0 && <span className="stat-sub">ChatGPT {money(codex)}</span>}
+      {antigravity > 0 && <span className="stat-sub">Google AI {money(antigravity)}</span>}
       <span className="stat-sub">Аудио Gemini {money(gemini)}</span>
     </div>
   );

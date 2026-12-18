@@ -18,7 +18,7 @@ async function forward(request: Request, { params }: Ctx) {
   }
   const { path } = await params;
   const body = request.method === "GET" ? undefined : await request.text();
-  const query = path[0] === "activity" ? new URL(request.url).search : "";
+  const query = (path[0] === "activity" || path[0] === "keys") ? new URL(request.url).search : "";
   const res = await hubFetch(`/hub/admin/${path.map(encodeURIComponent).join("/")}${query}`, key, {
     method: request.method,
     body,

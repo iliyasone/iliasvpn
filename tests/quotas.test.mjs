@@ -47,3 +47,31 @@ test("combined balance is capacity-weighted, and unavailable with a missing wind
   assert.equal(claudeBalance([a,b], 110), null);
   assert.equal(claudeBalance([a,{ ...b, weight: null }], 20), null);
 });
+
+test("do not turn missing quota estimates into zero-cost days or invented Pro weights", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const people = [{id:1,cost:12,share:.3}];
+  const activity = { bars: [
+    {account:"A",day:"today",people,returned:0,share:.3}, {account:"B",day:"today",people,returned:0,share:null}
+  ], resets:[] };
+  const group=[{provider:"claude",id:"A",weight:10,limits:[]},{provider:"claude",id:"B",weight:5,limits:[]}];
+  const chart = series(group, "", false, activity, ["today"]);
+  assert.equal(chart.days[0].share,null);
+  assert.equal(chart.days[0].cost,24);
+  assert.equal(chart.partial,true);
+  group[1].weight=null;
+  activity.bars[1].share=.6;
+  assert.equal(series(group, "", false, activity, ["today"]).days[0].share,null);
+  assert.equal(series(group, "B", false, activity, ["today"]).days[0].share,.6);
+  assert.equal(series(group, "", true, activity, ["today"]).total,24);
+});
+
+test("Google quotas are independent and API spend can be aggregated", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const google = [{id:"antigravity", provider:"antigravity", limits:[], google_claude:[]}];
+  const a = { resets:[], bars:["antigravity", "antigravity-claude"].map((account,i) =>
+    ({account,day:"d",returned:0,people:[{id:1,cost:1+i,share:.2}],share:.2})) };
+  assert.equal(series(google,"",true,a,["d"]).total,3);
+  assert.equal(series(google,"both",false,a,["d"]).total,.2);
+  assert.equal(series(google,"antigravity-claude",true,a,["d"]).total,2);
+});
