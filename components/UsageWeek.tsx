@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { money } from "./HubUsage";
-import { addDays, adminData, brands, midnights, pct, series, type Account, type Activity, type Provider } from "./quotas";
+import { addDays, adminData, brands, midnights, pct, series, usageLabel, type Account, type Activity, type Provider } from "./quotas";
 
 const dayNames = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 const providers: Provider[] = ["claude", "codex", "antigravity"];
@@ -43,7 +43,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
           </select>
         )}
         <strong title="Расход за выбранную неделю">
-          {missing ? "—" : dollars ? spend(total) : partial ? "≥" + pct(total) : pct(total, approximate)}
+          {missing ? "—" : dollars ? spend(total) : usageLabel(total, partial, approximate)}
         </strong>
       </header>
       <div className="daily-plot">
@@ -54,7 +54,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
           const future = day.day > today;
           const marks = resets.filter(r => r.date === day.day);
           const label = future ? "" : !dollars && day.share == null ? (day.cost > 0 ? "—" : "")
-            : !dollars && day.excluded ? "≥" + pct(v) : format(v);
+            : dollars ? spend(v) : usageLabel(v, day.partial);
           const described = future ? "впереди" : label === "—" ? "нет замера" : label || "нет запросов";
           return (
             <button type="button" className="daily-col" key={day.day} onClick={() => pick(i)} aria-pressed={i === selected}
@@ -85,7 +85,7 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
         {resets.filter(r => r.date === current.day).map(r => <p className="daily-meta" key={r.key}>Сброс · {r.name} · {r.label}</p>)}
         <div className="daily-detail">
           <b>{current.day === today ? "Сегодня" : dayNames[selected] + ", " + short(current.day)}</b>
-          {people.length > 1 && <span>{showShare && `${pct(current.share!, approximate)} · `}{money(current.cost)}</span>}
+          {people.length > 1 && <span>{showShare && `${usageLabel(current.share!, current.partial, approximate)} · `}{money(current.cost)}</span>}
         </div>
         {current.returned > 0 && <p className="daily-meta">Провайдер вернул {pct(current.returned)} лимита</p>}
 

@@ -114,3 +114,17 @@ test("small changes in reset timestamps do not create an extra marker", async ()
   const activity = { resets:[{account:"codex",ts:1781512200}], bars:[] };
   assert.equal(series(a,"",false,activity,[]).resets.length,1);
 });
+
+test("incomplete days also mark the week, with no invented historical tariff", async () => {
+  const { series, usageLabel } = await import("../components/quotas.ts");
+  const google = [{id:"antigravity", provider:"antigravity", limits:[]}];
+  const bar = {account:"antigravity",day:"d",returned:0,people:[{id:1,cost:12,share:.064}],share:.064,partial:true};
+  const chart = series(google,"",false,{resets:[],bars:[bar]},["d"]);
+  assert.equal(usageLabel(chart.total,chart.partial),"≥6,4%");
+  assert.equal(chart.days[0].partial,true);
+  assert.equal(usageLabel(.0001,true),">0%");
+  const archive = {resets:[],claude_pool:[],bars:[{...bar,account:"claude-history"}]};
+  const old = series([{id:"a",provider:"claude",limits:[]}],"",false,archive,["d"]);
+  assert.equal(old.unknown,true);
+  assert.deepEqual(old.notes,["Неизвестен тариф архивного аккаунта"]);
+});
