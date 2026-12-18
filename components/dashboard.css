@@ -67,7 +67,9 @@
 .quota-identity button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .quota-identity svg { color: var(--muted); width: 13px; }
 .quota-identity button:hover, .quota-identity button:hover svg { color: var(--text); }
-.quota-edit { gap: 4px; }
+.quota-edit { gap: 4px; flex-wrap: wrap; }
+.quota-edit label { display: flex; flex: 1 1 100%; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.quota-edit select { color: var(--text); background: var(--soft); border-radius: 6px; padding: 6px; flex: 1; min-width: 0; }
 .quota-edit input {
   flex: 1; width: 0; min-width: 0; height: 29px; font-size: 14px;
   padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 6px;
@@ -107,7 +109,11 @@ p.quota-alert { font-size: 12px; overflow-wrap: anywhere; }
 .unknown .quota-rail { background: repeating-linear-gradient(120deg, var(--soft) 0 3px, var(--line-strong) 3px 5px); }
 .quota-reset { margin-top: 6px; justify-content: space-between; flex-wrap: wrap; row-gap: 1px; }
 .quota-reset span { color: var(--muted); }
-@container (max-width: 285px) {
+@container (max-width: 290px) {
+  .quota-line:not(.quota-main) > div { gap: 5px; }
+  .quota-line:not(.quota-main) time { font-size: 11px; }
+}
+@container (max-width: 264px) {
   .quick-time { display: none; }
   .quota-line:has(.quota-wait) > div { gap: 5px; }
   .quota-line .quota-wait { padding-inline: 5px; }
@@ -219,9 +225,9 @@ p.quota-alert { font-size: 12px; overflow-wrap: anywhere; }
   .quota-card { padding-bottom: 7px; }
   .quota-head b { font-size: 15px; }
   .quota-identity { margin-bottom: 5px; }
-  .quota-footer button, .quota-edit button, .usage-period button { height: 36px; width: 36px; }
-  .quota-edit input { font-size: 16px; height: 36px; }
-  .quota-identity button { min-height: 34px; }
+  .quota-footer button, .quota-edit button, .usage-period button { height: 40px; width: 40px; }
+  .quota-edit input { font-size: 16px; height: 40px; }
+  .quota-identity button { min-height: 40px; }
   .usage-toolbar h2 { flex: 1 1 100%; }
   .usage-period { gap: 7px; }
   .usage-unit button { padding: 5px 8px; }

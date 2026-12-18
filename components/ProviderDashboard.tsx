@@ -66,7 +66,7 @@ function Limit({ item, label, now, main, linked, sharedReset }: {
 }
 
 function AccountCard({ account: a, now, change }: {
-  account: Account; now: number; change: (id: string, name?: string) => Promise<string | null>;
+  account: Account; now: number; change: (id: string, name?: string, plan?: string) => Promise<string | null>;
 }) {
   const [editing, edit] = useState(false);
   const [pending, setPending] = useState(false);
@@ -85,6 +85,7 @@ function AccountCard({ account: a, now, change }: {
     .some(w => now - w.updated_at > 3600 || left(w, now) === null);
   const details = [a.error?.http_status, a.error?.message || a.error?.code].filter(Boolean).join(" · ");
   const title = [brand, a.plan].filter(Boolean).join(" ");
+  const planChoice = a.estimated || !a.plan ? "auto" : a.plan;
   const flag = a.country && /^[a-z]{2}$/.test(a.country) ? a.country : null;
   const google = a.provider === "antigravity";
   const status = a.status !== "quota" ? statuses[a.status]
@@ -97,12 +98,12 @@ function AccountCard({ account: a, now, change }: {
     return () => clearTimeout(t);
   }, [message]);
 
-  async function save(name?: string) {
+  async function save(name?: string, plan?: string) {
     if (pending) return;
     setPending(true);
     setMessage("");
     try {
-      const note = await change(a.id, name);
+      const note = await change(a.id, name, plan);
       edit(false);
       if (note) setMessage(note);
     } catch (e) {
@@ -123,11 +124,22 @@ function AccountCard({ account: a, now, change }: {
       </div>
       {info && <p className="plan-hint">Тариф оценён по расходу Opus. Цена без налогов.</p>}
       {editing ? (
-        <form className="quota-edit" onSubmit={e => { e.preventDefault(); void save(String(new FormData(e.currentTarget).get("name")).trim()); }}
+        <form className="quota-edit" onSubmit={e => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          const plan = fields.get("plan");
+          void save(String(fields.get("name")).trim(), typeof plan === "string" && plan !== planChoice ? plan : undefined);
+        }}
           onKeyDown={e => { if (e.key === "Escape") edit(false); }}>
           <input name="name" aria-label="Имя аккаунта" autoFocus defaultValue={a.name} required maxLength={48} disabled={pending} />
-          <button disabled={pending} aria-label="Сохранить имя"><Glyph icon="save" /></button>
+          <button disabled={pending} aria-label="Сохранить"><Glyph icon="save" /></button>
           <button type="button" aria-label="Отменить" onClick={() => edit(false)}><Glyph icon="cancel" /></button>
+          {a.provider === "claude" && <label>Тариф
+            <select name="plan" defaultValue={planChoice} disabled={pending}>
+              <option value="auto">Определять автоматически</option>
+              {["Pro", "Max", "Ultra"].map(plan => <option key={plan}>{plan}</option>)}
+            </select>
+          </label>}
         </form>
       ) : (
         <div className="quota-identity">
@@ -170,7 +182,7 @@ function AccountCard({ account: a, now, change }: {
   );
 }
 
-type ResponseData = { accounts: Account[]; message?: string };
+type ResponseData = { accounts: Account[]; message?: string; warning?: string };
 
 export function ProviderDashboard() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
@@ -186,7 +198,7 @@ export function ProviderDashboard() {
       const result = await adminData<ResponseData>("accounts");
       if (request.current !== id) return;
       setAccounts(result.accounts);
-      setError("");
+      setError(result.warning ?? "");
     } catch {
       if (request.current === id) setError("Не удалось загрузить лимиты.");
     }
@@ -198,8 +210,8 @@ export function ProviderDashboard() {
     return () => { clearInterval(t); request.current++; };
   }, [load]);
 
-  async function change(id: string, name?: string) {
-    const res = await adminData<ResponseData>(name === undefined ? "accounts/refresh" : "accounts/rename", { id, name });
+  async function change(id: string, name?: string, plan?: string) {
+    const res = await adminData<ResponseData>(name === undefined ? "accounts/refresh" : "accounts/rename", { id, name, plan });
     request.current++;
     setAccounts(res.accounts);
     if (name === undefined) bump(n => n + 1);
@@ -225,7 +237,7 @@ export function ProviderDashboard() {
         <span title={zone}>{zoneLabel} · {offset}</span>
       </div>
       {error && <p className="admin-error" role="alert">{error} <button className="linkbtn" onClick={load}>Повторить</button></p>}
-      {accounts && !live.length && <p className="step-note">Нет активных подписок.</p>}
+      {accounts && !live.length && !error && <p className="step-note">Нет активных подписок.</p>}
       {live.length > 0 && <>
         <div className="quota-grid">{live.map(a => <AccountCard key={a.id} account={a} now={now} change={change} />)}</div>
         <UsageWeek accounts={live} today={localDate(now)} current={monday(localDate(now))} zone={zone} revision={revision} />

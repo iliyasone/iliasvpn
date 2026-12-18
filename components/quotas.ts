@@ -183,7 +183,7 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
       const claude = id === "antigravity-claude";
       const r = (claude ? a.google_claude : a.limits)?.find(w => w.window === "7d")?.reset;
       const times = activity.resets.filter(item => item.account === id).map(item => item.ts);
-      if (r && !times.includes(r)) times.push(r);
+      if (r && !times.some(t => Math.abs(t - r) <= 60)) times.push(r);
       const name = google ? (claude ? "Claude" : "Gemini") : a.name;
       return times.map(t => ({ key: id + t, name, date: localDate(t), label: stamp(t) }));
     });
@@ -198,6 +198,9 @@ export async function adminData<T>(path: string, body?: object): Promise<T> {
     ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   }).catch(() => null);
   const json = await res?.json().catch(() => null);
-  if (!res?.ok || !json) throw new Error(json?.error ?? "Сайт не отвечает. Повторите позже.");
+  if (!res?.ok || !json) {
+    const message = res?.status === 500 ? "Не удалось выполнить запрос." : json?.error;
+    throw new Error(message ?? "Сайт не отвечает. Повторите позже.");
+  }
   return json;
 }

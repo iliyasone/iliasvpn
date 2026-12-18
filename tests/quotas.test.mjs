@@ -94,3 +94,10 @@ test("Google quotas are independent and API spend can be aggregated", async () =
   assert.equal(series(google,"both",false,a,["d"]).total,.2);
   assert.equal(series(google,"antigravity-claude",true,a,["d"]).total,2);
 });
+
+test("small changes in reset timestamps do not create an extra marker", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const a = [{id:"codex", provider:"codex", limits:[{window:"7d",reset:1781512205}]}];
+  const activity = { resets:[{account:"codex",ts:1781512200}], bars:[] };
+  assert.equal(series(a,"",false,activity,[]).resets.length,1);
+});
