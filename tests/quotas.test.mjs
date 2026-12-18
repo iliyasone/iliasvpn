@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addDays, claudeBalance, combine, left, localDate, midnights, monday, pct, until } from "../components/quotas.ts";
+
+test("one weekly pool weighted by plan, distinct people and spend", () => {
+  const day = "2026-12-17";
+  const bar = (account, share) => ({ day, account, share, estimated: false, returned: 0,
+    people: [{ id: 2, name: "A", color: null, share, cost: 5 }] });
+  const a = { monday: "2026-12-14", previous: true, bars: [bar("a", .3), bar("b", .15), bar("google", .7)] };
+  const x = combine(a, new Map([["a", 2/3], ["b", 1/3]]), day);
+  assert.equal(pct(x.share), "25%");
+  assert.equal(x.cost, 10);
+  assert.equal(x.people.length, 1);
+  assert.equal(pct(x.people[0].share), "25%");
+  assert.equal(combine(a, new Map([["b",1]]), day).share, .15);
+  assert.equal(combine(a, new Map([["unknown",1]]), day).share, null);
+});
+
+test("incomplete, exhausted and expired limits", () => {
+  const w = {window: "7d", reset: 100, status: "allowed", updated_at: 20, utilization: 1.02};
+  assert.equal(left(w, 45), 0);
+  assert.equal(left(w, 100), null);
+  assert.equal(left(undefined, 20), null);
+  assert.equal(left({...w, utilization: 0}, 25), 1);
+  assert.equal(pct(.99997), ">99,9%");
+  assert.equal(pct(1/7), "14,3%");
+});
+
+test("device timezone across midnight and daylight saving", () => {
+  process.env.TZ = "America/Los_Angeles";
+  const ts = Date.parse("2026-03-09T01:00Z")/1000;
+  assert.equal(monday(localDate(ts)), "2026-03-02");
+  const spring = midnights("2026-03-02"), fall = midnights("2026-10-26");
+  assert.equal(spring[7]-spring[6], 23*3600);
+  assert.equal(fall[7]-fall[6], 25*3600);
+  process.env.TZ = "Asia/Kathmandu";
+  assert.equal(midnights("2026-03-09")[0], Date.parse("2026-03-08T18:15Z")/1000);
+  assert.equal(monday(localDate(ts)), "2026-03-09");
+  assert.equal(addDays("2026-12-28", 7), "2027-01-04");
+  assert.equal(until(ts+7200,ts), "через 2 ч");
+});
+
+test("combined balance is capacity-weighted, and unavailable with a missing window", () => {
+  const a = { provider: "claude", status: "quota", weight: 10, estimated: true, limits: [{ window: "7d", utilization: 1 }] };
+  const b = { provider: "claude", status: "ok", weight: 5, limits: [{ window: "7d", utilization: .59, reset: 100 }] };
+  assert.equal(claudeBalance([a,b], 20), "≈13,7%");
+  assert.equal(claudeBalance([a,b], 110), null);
+  assert.equal(claudeBalance([a,{ ...b, weight: null }], 20), null);
+});

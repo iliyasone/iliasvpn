@@ -1,0 +1,193 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ago } from "./HubUsage";
+import { adminData, brands, claudeBalance, left, localDate, monday, pct, stamp, until, type Account, type WindowLimit } from "./quotas";
+import { UsageWeek } from "./UsageWeek";
+import "./dashboard.css";
+
+const statuses = { ok: "", quota: "Исчерпан", auth: "Нужен вход", error: "Ошибка", banned: "Забанен", disabled: "" };
+
+function Glyph({ icon }: { icon: "edit" | "refresh" | "save" | "cancel" }) {
+  const path = {
+    edit: "M14.5 5.5l4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15z",
+    refresh: "M20 5v6h-6M20 11a8 8 0 1 0-2 6.5",
+    save: "M5 12l5 5L20 6",
+    cancel: "M6 6l12 12M18 6L6 18",
+  }[icon];
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={path} /></svg>;
+}
+
+function Meter({ value }: { value: number | null }) {
+  return <span className="quota-rail" aria-hidden><i style={{ width: (value ?? 0) * 100 + "%" }} /></span>;
+}
+
+function Limit({ item, label, now, main }: { item?: WindowLimit; label: string; now: number; main?: boolean }) {
+  const amount = left(item, now);
+  const known = amount !== null;
+  const reset = known && item?.reset;
+  const stale = item && now - item.updated_at > 600;
+  const sub = !main && known && reset && (item.window === "5h" || label.startsWith("Claude"));
+  return (
+    <div className={`quota-line${main ? " quota-main" : ""}${!known ? " unknown" : amount === 0 ? " empty" : ""}`}
+      title={item ? `Данные от ${stamp(item.updated_at)}` : undefined}>
+      <div>
+        <span>{label.startsWith("Claude") && <img src={brands.claude[1]} width={14} height={14} alt="" />}{label}</span>
+        {sub && <time title={stamp(reset)}>{item.window === "5h" ? until(reset, now) : stamp(reset)}</time>}
+        {!main && !known && <time>Нет замера</time>}
+        {label === "Fable" && stale && known && <time>{ago(item.updated_at)}</time>}
+        <strong>{known ? pct(amount) : "—"}</strong>
+      </div>
+      <Meter value={amount} />
+      {main && (
+        <div className="quota-reset">
+          {reset ? <><time dateTime={new Date(reset * 1000).toISOString()}>Сброс · {stamp(reset)}</time><span>{until(reset, now)}</span></>
+            : !known ? "Нет свежих данных" : "Дата сброса не указана"}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountCard({ account: a, now, change }: {
+  account: Account; now: number; change: (id: string, name?: string) => Promise<string | null>;
+}) {
+  const [editing, edit] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [brand, logo] = brands[a.provider];
+  const week = a.limits.find(w => w.window === "7d");
+  const fable = a.limits.find(w => w.window === "7d_oi");
+  const short = a.limits.find(w => w.window === "5h");
+  const update = week?.updated_at;
+  const stale = !update || now - update > 600 || left(week, now) === null;
+  const title = [brand, a.plan].filter(Boolean).join(" ");
+  const flag = a.country && /^[a-z]{2}$/.test(a.country) ? a.country : null;
+  const status = a.provider === "antigravity" && a.status === "quota" ? "Gemini исчерпан" : statuses[a.status];
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(""), 6000);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  async function save(name?: string) {
+    if (pending) return;
+    setPending(true);
+    setMessage("");
+    try {
+      const note = await change(a.id, name);
+      edit(false);
+      if (note) setMessage(note);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Не удалось обновить.");
+    } finally { setPending(false); }
+  }
+
+  return (
+    <article className={`quota-card ${a.provider}`} aria-label={title + " · " + a.name}>
+      <div className="quota-head">
+        <img src={logo} width={24} height={24} alt="" />
+        <b>{title}{a.estimated && <span className="plan-estimate" title="Тариф оценён по расходу" aria-label="тариф оценён по расходу">≈</span>}</b>
+        {a.monthly_usd != null && <span className="quota-price" title="Базовая цена в США за месяц">${a.monthly_usd}<small>/мес.</small></span>}
+      </div>
+      {editing ? (
+        <form className="quota-edit" onSubmit={e => { e.preventDefault(); void save(String(new FormData(e.currentTarget).get("name")).trim()); }}
+          onKeyDown={e => { if (e.key === "Escape") edit(false); }}>
+          <input name="name" aria-label="Имя аккаунта" autoFocus defaultValue={a.name} required maxLength={48} disabled={pending} />
+          <button disabled={pending} aria-label="Сохранить имя"><Glyph icon="save" /></button>
+          <button type="button" aria-label="Отменить" onClick={() => edit(false)}><Glyph icon="cancel" /></button>
+        </form>
+      ) : (
+        <div className="quota-identity">
+          <button type="button" disabled={pending} onClick={() => edit(true)} title={`Переименовать · ${a.name}`} aria-label={`Переименовать ${a.name}`}>
+            {flag && <img src={`https://flagcdn.com/w40/${flag}.png`} width={16} height={11} alt={flag.toUpperCase()} />}
+            <span>{a.name}</span><Glyph icon="edit" />
+          </button>
+          {status ? <span className="quota-alert">{status}</span> : a.next && <span className="quota-next" title="Приоритет для нового сеанса">Следующий</span>}
+        </div>
+      )}
+      <Limit main label={a.provider === "antigravity" ? "Gemini · неделя" : "Неделя"} item={week} now={now} />
+      {short && <Limit label="5 часов" item={short} now={now} />}
+      {!short && a.provider === "codex" && a.plan === "Pro" && (
+        <p className="quota-locked">ChatGPT и Codex делят недельный лимит</p>
+      )}
+      {a.provider === "claude" && (a.plan === "Pro"
+        ? <p className="quota-locked">Fable · только за кредиты</p>
+        : (fable || a.plan) && <Limit label="Fable" item={fable} now={now} />)}
+      {a.google_claude && <div className="quota-linked">
+        <Limit label="Claude · неделя" item={a.google_claude.find(w => w.window === "7d")} now={now} />
+        {a.google_claude.filter(w => w.window === "5h").map(w => <Limit key={w.window} label="5 часов" item={w} now={now} />)}
+      </div>}
+      {a.error?.message && <p className="quota-alert">{a.error.message}</p>}
+      <div className="quota-footer">
+        <span role="status" title={update ? stamp(update) : undefined}>{message || (pending ? "Обновление…" : update ? `Данные · ${ago(update)}` : "Нет данных")}</span>
+        <button type="button" onClick={() => save()} className={stale ? "needs-update" : ""} disabled={pending}
+          aria-label={`Обновить лимиты · ${a.name} · ${title}`} title={a.provider === "claude" ? "Проверить лимиты коротким запросом Haiku" : "Обновить лимиты"}>
+          <Glyph icon="refresh" />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+type ResponseData = { accounts: Account[]; message?: string };
+
+export function ProviderDashboard() {
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [error, setError] = useState("");
+  const [now, setNow] = useState(0);
+  const request = useRef(0);
+
+  const load = useCallback(async () => {
+    setNow(Date.now() / 1000);
+    const id = ++request.current;
+    try {
+      const result = await adminData<ResponseData>("accounts");
+      if (request.current !== id) return;
+      setAccounts(result.accounts);
+      setError("");
+    } catch {
+      if (request.current === id) setError("Не удалось загрузить лимиты.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const t = setInterval(load, 30000);
+    return () => { clearInterval(t); request.current++; };
+  }, [load]);
+
+  async function change(id: string, name?: string) {
+    const res = await adminData<ResponseData>(name === undefined ? "accounts/refresh" : "accounts/rename", { id, name });
+    request.current++;
+    setAccounts(res.accounts);
+    setNow(Date.now() / 1000);
+    setError("");
+    return res.message ?? null;
+  }
+
+  if (!accounts && !error) return <p className="step-note">Загружаю лимиты…</p>;
+  const live = (accounts ?? []).filter(a => a.status !== "disabled");
+  const balance = claudeBalance(live, now);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zoneLabel = new Intl.DateTimeFormat("ru", { timeZoneName: "longGeneric" })
+    .formatToParts().find(p => p.type === "timeZoneName")?.value.split(",")[0];
+  const offset = new Intl.DateTimeFormat("ru", { timeZoneName: "shortOffset" }).formatToParts().find(p => p.type === "timeZoneName")?.value;
+  return (
+    <div className="provider-dashboard">
+      <div className="dashboard-heading">
+        <h1>Остаток лимитов</h1>
+        {balance && <div className="combined-balance" title="Остаток по всем подпискам Claude с учётом их недельных лимитов">
+          Всего у Claude на неделю <b>{balance}</b>
+        </div>}
+        <span title={zone}>{zoneLabel} · {offset}</span>
+      </div>
+      {error && <p className="admin-error" role="alert">{error} <button className="linkbtn" onClick={load}>Повторить</button></p>}
+      {accounts && !live.length && <p className="step-note">Нет активных подписок.</p>}
+      {live.length > 0 && <>
+        <div className="quota-grid">{live.map(a => <AccountCard key={a.id} account={a} now={now} change={change} />)}</div>
+        <UsageWeek accounts={live} today={localDate(now)} current={monday(localDate(now))} zone={zone} />
+      </>}
+    </div>
+  );
+}
