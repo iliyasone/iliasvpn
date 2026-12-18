@@ -1,19 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { addDays, localDate, midnights, pct } from "./quotas";
 import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
 import {
   DailyChart,
-  type Returned,
   ModelList,
   ago,
   minutes,
   money,
-  pct,
   when,
   type GeminiTotals,
-  type Limit,
   type Totals,
 } from "./HubUsage";
 import { antigravitySetupCommand, codexSetupCommand, keyPageUrl, setupCommand, usageCommand } from "@/lib/hub-setup";
@@ -59,7 +57,7 @@ interface Key {
   total: Totals;
   daily: Day[];
   models: { model: string; cost: number; requests: number }[];
-  week_limit: number;
+  claude_share_7d?: number;
   codex_usage?: CodexUsage;
   antigravity_usage?: CodexUsage;
   gemini_usage: GeminiUsage;
@@ -74,11 +72,6 @@ interface GeminiUsage {
 
 interface Overview {
   keys: Key[];
-  limits: Limit[];
-  week_baseline: number | null;
-  week_returned?: Returned | null;
-  /** Part of the weekly limit each model used this week. */
-  week_models?: { model: string; share: number }[];
   week: Totals;
   today: Totals;
   total: Totals;
@@ -86,75 +79,6 @@ interface Overview {
   codex_usage?: CodexUsage;
   antigravity_usage?: CodexUsage;
   gemini: GeminiUsage;
-  /** Claude accounts in the order the hub fills them. */
-  accounts?: Account[];
-  /** Ilias's Codex subscription, or null before the hub first reached it. */
-  codex?: Subscription | null;
-  /** The Gemini models of Ilias's Antigravity subscription, or null before the hub first reached it. */
-  antigravity?: Subscription | null;
-  /** The Claude models inside Ilias's Antigravity subscription, or null before the hub first reached them. */
-  antigravity_claude?: Subscription | null;
-}
-
-/** A subscription: plan, weekly (7d) and 5-hour (5h) limits, and when the hub last got them. */
-interface Subscription {
-  plan: string | null;
-  blocked: boolean;
-  updated_at: number;
-  limits: Account["limits"];
-}
-
-type AccountStatus = "ok" | "quota" | "banned" | "auth" | "disabled" | "error";
-
-interface AccountError {
-  http_status: number | null;
-  code: string | null;
-  message: string | null;
-  updated_at: number | null;
-}
-
-/** A Claude account of the hub with its status, optional error and limits: weekly (7d), Fable (7d_oi) and, when it has one, 5 hours (5h). */
-interface Account {
-  id: string;
-  name: string;
-  color: string;
-  /** Optional ISO 3166-1 alpha-2 country code (e.g. "nl", "ca") of the account's exit IP. */
-  country?: string | null;
-  blocked: boolean;
-  status?: AccountStatus;
-  error?: AccountError | null;
-  /** The account a new request goes to. */
-  next: boolean;
-  limits: { window: string; utilization: number; reset: number | null; status: string | null }[];
-}
-
-const COUNTRY_RE = /^[a-z]{2}$/;
-
-function countryCode(code: string | null | undefined) {
-  const c = code?.trim().toLowerCase();
-  return c && COUNTRY_RE.test(c) ? c : null;
-}
-
-function accountStatus(a: Account): AccountStatus {
-  return a.status ?? (a.blocked ? "quota" : "ok");
-}
-
-function isInactiveAccount(a: Account) {
-  const s = accountStatus(a);
-  return s === "banned" || s === "disabled" || s === "auth";
-}
-
-/** One weekly-limit week of one account: its limit used per Moscow day, split by key (id null: a deleted key). */
-interface Week {
-  start: number;
-  reset: number;
-  /** Limit Anthropic gave back mid-week; the week's real usage is `utilization` plus its share. */
-  returned?: Returned | null;
-  /** Already used when the hub first saw the week (usage before the hub). */
-  baseline: number | null;
-  /** Last value the hub saw. */
-  utilization: number | null;
-  days: { date: string; keys: { id: number | null; share: number; cost: number }[] }[];
 }
 
 /** Spend of one person or key, Claude, Codex, Antigravity and Gemini together. */
@@ -228,7 +152,7 @@ function spendOf(keys: Key[]): Spend {
     antigravityRequests: sum((k) => k.antigravity_usage?.total.requests ?? 0),
     geminiTotal: sum((k) => k.gemini_usage.total.cost),
     minutes: sum((k) => k.gemini_usage.total.minutes),
-    weekLimit: sum((k) => k.week_limit),
+    weekLimit: sum((k) => k.claude_share_7d ?? 0),
     last: lasts.length ? Math.max(...lasts) : null,
     daily,
   };
@@ -254,13 +178,8 @@ function fromFirstSpend<T>(days: T[], total: (d: T) => number): T[] {
   return days.slice(Math.min(Math.max(0, first), Math.max(0, days.length - 7)));
 }
 
-function shortDate(date: string) {
-  return `${date.slice(8)}.${date.slice(5, 7)}`;
-}
-
 export function HubAdmin({ hub }: { hub: string }) {
   const [data, setData] = useState<Overview | null>(null);
-  const [weeks, setWeeks] = useState<Week[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
@@ -270,21 +189,21 @@ export function HubAdmin({ hub }: { hub: string }) {
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
-    // Both at once: the week chart should not wait for the slower overview.
-    const weeksReq = fetch("/api/hub/admin/weeks", { cache: "no-store" }).catch(() => null);
-    const res = await fetch("/api/hub/admin/keys", { cache: "no-store" }).catch(() => null);
+    const first = addDays(localDate(Date.now() / 1000), -29);
+    const query = new URLSearchParams({ first, days: midnights(first, 30).join(",") });
+    const res = await fetch("/api/hub/admin/keys?" + query, {
+      cache: "no-store", signal: AbortSignal.timeout(45000),
+    }).catch(() => null);
     if (!res) return setError("Сайт не отвечает.");
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return setError(body.error ?? `Ошибка ${res.status}`);
     setError(null);
     setData(body as Overview);
-    const w = await weeksReq;
-    if (w?.ok) setWeeks(((await w.json()) as { weeks: Week[] }).weeks);
   }, []);
 
   useEffect(() => {
     load();
-    const t = window.setInterval(load, 30_000);
+    const t = window.setInterval(load, 60_000);
     return () => window.clearInterval(t);
   }, [load]);
 
@@ -321,7 +240,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   }
 
   if (!data) {
-    return <p className={error ? "admin-error" : "step-note"}>{error ?? "Загружаю…"}</p>;
+    return error ? <p className="admin-error">{error}</p> : null;
   }
 
   const everyone = people(data.keys).sort(
@@ -340,47 +259,32 @@ export function HubAdmin({ hub }: { hub: string }) {
 
   return (
     <>
-      <div className="admin-top">
-        <section className="section admin-spend">
-          <h2 className="section-title">Расход</h2>
-          <div className="stats">
-            <Stat
-              label="Сегодня"
-              claude={data.today.cost}
-              codex={cx?.today.cost ?? 0}
-              antigravity={ag?.today.cost ?? 0}
-              gemini={g.today.cost}
-            />
-            <Stat
-              label="7 дней"
-              claude={data.daily.slice(-7).reduce((s, d) => s + d.cost, 0)}
-              codex={data.daily.slice(-7).reduce((s, d) => s + (d.codex ?? 0), 0)}
-              antigravity={data.daily.slice(-7).reduce((s, d) => s + (d.antigravity ?? 0), 0)}
-              gemini={data.daily.slice(-7).reduce((s, d) => s + d.gemini, 0)}
-            />
-            <Stat
-              label="Всё время"
-              claude={data.total.cost}
-              codex={cx?.total.cost ?? 0}
-              antigravity={ag?.total.cost ?? 0}
-              gemini={g.total.cost}
-            />
-          </div>
-        </section>
-
-        <Limits accounts={data.accounts ?? []} codex={data.codex ?? null} antigravity={data.antigravity ?? null} antigravityClaude={data.antigravity_claude ?? null} />
-
-        <section className="section admin-week">
-          <h2 className="section-title">Неделя по дням</h2>
-          {weeks === null ? (
-            <div className="admin-week-loading" />
-          ) : weeks.length > 0 ? (
-            <WeekByDay people={everyone} weeks={weeks} accounts={data.accounts ?? []} />
-          ) : (
-            <p className="admin-meta">Хаб ещё не видел лимит.</p>
-          )}
-        </section>
-      </div>
+      <section className="section admin-spend">
+        <h2 className="section-title">По ценам API</h2>
+        <div className="stats">
+          <Stat
+            label="Сегодня"
+            claude={data.today.cost}
+            codex={cx?.today.cost ?? 0}
+            antigravity={ag?.today.cost ?? 0}
+            gemini={g.today.cost}
+          />
+          <Stat
+            label="7 дней"
+            claude={data.daily.slice(-7).reduce((s, d) => s + d.cost, 0)}
+            codex={data.daily.slice(-7).reduce((s, d) => s + (d.codex ?? 0), 0)}
+            antigravity={data.daily.slice(-7).reduce((s, d) => s + (d.antigravity ?? 0), 0)}
+            gemini={data.daily.slice(-7).reduce((s, d) => s + d.gemini, 0)}
+          />
+          <Stat
+            label="Всё время"
+            claude={data.total.cost}
+            codex={cx?.total.cost ?? 0}
+            antigravity={ag?.total.cost ?? 0}
+            gemini={g.total.cost}
+          />
+        </div>
+      </section>
 
       <section className="section">
         <div className="section-head">
@@ -448,8 +352,8 @@ export function HubAdmin({ hub }: { hub: string }) {
       </section>
 
       <p className="step-note">
-        Claude, Codex и Antigravity — цена тех же токенов по тарифам API, только запросы через хаб; проценты лимита — по всему аккаунту, включая работу
-        без хаба. Gemini — по минутам звука: диктовка $0.009 за минуту, файл $0.005. «7 дней» и «Сегодня» — по московскому времени.
+        Суммы в долларах показывают стоимость запросов через хаб по ценам API. Доли участников рассчитаны по расходу.
+        Аудио Gemini стоит $0.009 за минуту диктовки и $0.005 за минуту файла.
       </p>
     </>
   );
@@ -473,424 +377,11 @@ function Stat({
       <span className="stat-label">{label}</span>
       <span className="stat-value">{money(claude + codex + antigravity + gemini)}</span>
       <span className="stat-sub">Claude {money(claude)}</span>
-      {codex > 0 && <span className="stat-sub">Codex {money(codex)}</span>}
-      {antigravity > 0 && <span className="stat-sub">Antigravity {money(antigravity)}</span>}
-      <span className="stat-sub">Gemini {money(gemini)}</span>
+      {codex > 0 && <span className="stat-sub">ChatGPT {money(codex)}</span>}
+      {antigravity > 0 && <span className="stat-sub">Google AI {money(antigravity)}</span>}
+      <span className="stat-sub">Аудио Gemini {money(gemini)}</span>
     </div>
   );
-}
-
-const MSK = "Europe/Moscow";
-
-function weekday(date: string) {
-  return new Date(`${date}T12:00:00+03:00`).toLocaleDateString("ru-RU", { weekday: "short", timeZone: MSK });
-}
-
-function moment(ts: number) {
-  return new Date(ts * 1000).toLocaleString("ru-RU", {
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: MSK,
-  });
-}
-
-function time(ts: number) {
-  return new Date(ts * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: MSK });
-}
-
-function mskDate(ts: number) {
-  return new Date(ts * 1000).toLocaleDateString("sv-SE", { timeZone: MSK });
-}
-
-const WEEK = 7 * 86400;
-
-/** The account a week belongs to: accounts reset at the same weekday and time every week. */
-function accountOf(accounts: Account[], reset: number) {
-  return accounts.find((a) => {
-    const r = a.limits.find((l) => l.window === "7d")?.reset;
-    return r != null && (r - reset) % WEEK === 0;
-  });
-}
-
-/** Monday of the Moscow calendar week of a date, as YYYY-MM-DD. */
-function mondayOf(date: string) {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
-}
-
-function addDays(date: string, n: number) {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-type DayKeys = { id: number | null; share: number; cost: number }[];
-
-/** A calendar week, Monday to Sunday: what all accounts used each day, resets and returned limit on its days. */
-interface CalendarWeek {
-  monday: string;
-  days: { date: string; keys: DayKeys }[];
-  /** Accounts the hub had that week: the even pace is this many limits a week. */
-  accounts: number;
-  marks: Map<string, { text: string; color: string }[]>;
-  returns: string[];
-}
-
-/**
- * Accounts reset on different days, so the chart goes by calendar weeks. Each day adds up what every
- * account's week saw on it; the even pace is the limits of all accounts the hub had that week, spread over 7 days.
- * An account counts from the first day the hub saw its requests (its weeks all reset at the same weekday and
- * time); from today on, every account the hub has now counts, used or not.
- */
-function calendarWeeks(weeks: Week[], accounts: Account[], today: string): CalendarWeek[] {
-  const byDate = new Map<string, Map<number | null, { share: number; cost: number }>>();
-  const firstSeen = new Map<number, string>();
-  for (const w of weeks)
-    for (const d of w.days)
-      for (const k of d.keys) {
-        const account = ((w.reset % WEEK) + WEEK) % WEEK;
-        if ((k.share > 0 || k.cost > 0) && d.date < (firstSeen.get(account) ?? "9999")) firstSeen.set(account, d.date);
-        const day = byDate.get(d.date) ?? new Map();
-        const e = day.get(k.id) ?? { share: 0, cost: 0 };
-        e.share += k.share;
-        e.cost += k.cost;
-        day.set(k.id, e);
-        byDate.set(d.date, day);
-      }
-  const first = mondayOf([...firstSeen.values()].reduce((min, date) => (date < min ? date : min), today));
-  const out: CalendarWeek[] = [];
-  const liveCount = accounts.filter((a) => !isInactiveAccount(a)).length;
-  for (let monday = mondayOf(today); monday >= first; monday = addDays(monday, -7)) {
-    const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-    const seen = (date: string) => [...firstSeen.values()].filter((first) => first <= date).length;
-    const weekAccounts = dates[6] >= today ? liveCount : Math.max(1, ...dates.map(seen));
-    const marks = new Map<string, { text: string; color: string }[]>();
-    const mark = (date: string, text: string, color: string) => marks.set(date, [...(marks.get(date) ?? []), { text, color }]);
-    const returns: string[] = [];
-    for (const w of weeks) {
-      const a = accountOf(accounts, w.reset);
-      const color = a?.color ?? "var(--muted)";
-      if (dates.includes(mskDate(w.reset))) mark(mskDate(w.reset), `↻ ${time(w.reset)}`, color);
-      if (w.returned && dates.includes(mskDate(w.returned.at))) {
-        mark(mskDate(w.returned.at), `+${pct(w.returned.share)}`, color);
-        returns.push(`${moment(w.returned.at)} — Anthropic вернул ${pct(w.returned.share)} лимита${a ? ` ${a.name}` : ""}`);
-      }
-    }
-    out.push({
-      monday,
-      days: dates.map((date) => ({
-        date,
-        keys: [...(byDate.get(date) ?? new Map())].map(([id, e]) => ({ id, share: e.share, cost: e.cost })),
-      })),
-      accounts: weekAccounts,
-      marks,
-      returns,
-    });
-  }
-  return out;
-}
-
-/**
- * Part of a weekly limit used each day of a calendar week, all accounts together, each bar split by person
- * color, with arrows to past weeks. Bars share one scale across weeks; the dashed line is an even pace.
- * Under the days: the resets of the accounts and the limit Anthropic gave back. A click on a day lists who
- * used how much that day.
- */
-function WeekByDay({ people, weeks, accounts }: { people: Person[]; weeks: Week[]; accounts: Account[] }) {
-  // The week shown, by its Monday (null: this week), so a new week arriving on refresh doesn't move it.
-  const [shown, setShown] = useState<string | null>(null);
-  const [picked, setPicked] = useState<number | null>(null);
-  const now = Date.now() / 1000;
-  const today = mskDate(now);
-  const calendar = calendarWeeks(weeks, accounts, today);
-  const index = Math.max(0, calendar.findIndex((w) => w.monday === shown));
-  const week = calendar[index];
-
-  const owner = new Map<number, Person>();
-  for (const p of people) for (const k of p.keys) owner.set(k.id, p);
-  const rows = (keys: DayKeys) => {
-    const by = new Map<number, { id: number; name: string; color: string; share: number; cost: number }>();
-    for (const k of keys) {
-      const p = k.id === null ? undefined : owner.get(k.id);
-      const id = p ? p.main.id : -1;
-      const row = by.get(id) ?? { id, name: p ? p.main.name : "Удалённые ключи", color: p ? p.main.color : "var(--rest)", share: 0, cost: 0 };
-      row.share += k.share;
-      row.cost += k.cost;
-      by.set(id, row);
-    }
-    return [...by.values()].sort((a, b) => b.share - a.share || b.cost - a.cost);
-  };
-  // Stack in the order of the people list, so a person's color keeps its place from day to day.
-  const order = (id: number) => (id === -1 ? people.length : people.findIndex((p) => p.main.id === id));
-  const total = (keys: DayKeys) => keys.reduce((s, k) => s + k.share, 0);
-  const pace = week.accounts / 7;
-  // One scale for all weeks, with room above the tallest bar for its label.
-  const scale = Math.max(1 / 7, ...calendar.map((w) => w.accounts / 7), ...calendar.flatMap((w) => w.days.map((d) => total(d.keys)))) * 1.2;
-
-  const days = week.days;
-  const current = index === 0;
-  const todayIndex = days.findIndex((d) => d.date === today);
-  const busiest = days.reduce((best, d, i) => (total(d.keys) > total(days[best].keys) ? i : best), 0);
-  const sel = picked ?? (todayIndex >= 0 ? todayIndex : busiest);
-  const go = (i: number) => {
-    setShown(i === 0 ? null : calendar[i].monday);
-    setPicked(null);
-  };
-  const who = rows(days[sel].keys).filter((r) => r.share > 0 || r.cost > 0);
-
-  return (
-    <div className="byday">
-      <div className="weeknav">
-        <button type="button" className="chip chip-small" disabled={index >= calendar.length - 1} onClick={() => go(index + 1)} aria-label="Неделя раньше">
-          ‹
-        </button>
-        <span className="weeknav-label">
-          <b>
-            {shortDate(days[0].date)} – {shortDate(days[6].date)}
-          </b>
-          <span className="admin-meta">
-            {current ? "эта неделя" : "прошла"} · использовано <b className="weeknav-used">{pct(days.reduce((s, d) => s + total(d.keys), 0))}</b>
-          </span>
-        </span>
-        <button type="button" className="chip chip-small" disabled={index === 0} onClick={() => go(index - 1)} aria-label="Неделя позже">
-          ›
-        </button>
-      </div>
-      <div className="chart-bars byday-bars weekbars">
-        {pace > 0 && <span className="weekbars-pace" style={{ bottom: `${(pace / scale) * 100}%` }} />}
-        {days.map((d, i) => {
-          const t = total(d.keys);
-          return (
-            <button
-              key={d.date}
-              type="button"
-              className={`chart-col byday-col${i === sel ? " byday-col-on" : ""}${d.date > today ? " weekbars-future" : ""}`}
-              onClick={() => setPicked(i)}
-              title={`${shortDate(d.date)}: ${pct(t)} лимита`}
-            >
-              {t > 0 && <span className="weekbars-value">{pct(t)}</span>}
-              <span className="byday-stack" style={{ height: `${(t / scale) * 100}%` }}>
-                {rows(d.keys).sort((a, b) => order(a.id) - order(b.id)).map((r) =>
-                  r.share > 0 ? <i key={r.id} title={`${r.name}: ${pct(r.share)}`} style={{ flexGrow: r.share / t, background: r.color }} /> : null,
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="weekbars-days">
-        {days.map((d, i) => (
-          <span key={d.date} className={i === sel ? "weekbars-day-on" : ""}>
-            {weekday(d.date)}
-            <br />
-            {d.date.slice(8)}
-            {(week.marks.get(d.date) ?? []).map((m) => (
-              <small key={m.text + m.color} className="weekbars-mark" style={{ color: m.color }}>
-                {m.text}
-              </small>
-            ))}
-          </span>
-        ))}
-      </div>
-      {(pace > 0 || week.returns.length > 0) && (
-        <p className="admin-meta weekbars-note">
-          {pace > 0 && <>Пунктир — ровный темп: {pct(pace)} в день</>}
-          {week.returns.map((r, i) => (
-            <span key={r}>
-              {(pace > 0 || i > 0) && <br />}
-              {r}
-            </span>
-          ))}
-        </p>
-      )}
-      <div className="byday-list">
-        <p className="byday-title">
-          <span>{dayTitle(days[sel].date, today)}</span>
-          <span>{pct(total(days[sel].keys))}</span>
-        </p>
-        {who.length === 0 ? (
-          <p className="admin-meta">{days[sel].date > today ? "Этот день ещё впереди." : "Хаб не видел запросов."}</p>
-        ) : (
-          <ul className="split">
-            {who.map((r) => (
-              <li key={r.id}>
-                <span>
-                  <i className="dot" style={{ background: r.color }} />
-                  {r.name}
-                </span>
-                <span>
-                  {pct(r.share)} <span className="admin-meta">· {money(r.cost)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const WINDOW_LABELS: Record<string, string> = { "7d": "Неделя", "7d_oi": "Fable", "5h": "5 часов" };
-
-const STATUS_PILLS: Partial<Record<AccountStatus, { label: string; cls: string }>> = {
-  quota: { label: "Исчерпан", cls: "account-pill-out" },
-  banned: { label: "Забанен", cls: "account-pill-banned" },
-  auth: { label: "Нужен вход", cls: "account-pill-out" },
-  disabled: { label: "Отключён", cls: "account-pill-muted" },
-  error: { label: "Ошибка", cls: "account-pill-out" },
-};
-
-/** Every limit card in one grid: the Claude accounts in the order the hub fills them (and which one takes the next
-    request), then Codex, Gemini and Claude inside Google's subscription. */
-function Limits({
-  accounts,
-  codex,
-  antigravity,
-  antigravityClaude,
-}: {
-  accounts: Account[];
-  codex: Subscription | null;
-  antigravity: Subscription | null;
-  antigravityClaude: Subscription | null;
-}) {
-  if (accounts.length === 0 && !codex && !antigravity && !antigravityClaude) return null;
-  const activeAccounts = accounts.filter((a) => !isInactiveAccount(a));
-  // A blocked account, or one the hub has no weekly value for yet, adds nothing: unknown is not free.
-  const left = activeAccounts.reduce((s, a) => {
-    const week = a.limits.find((l) => l.window === "7d");
-    return s + (week && !a.blocked ? Math.max(0, 1 - week.utilization) : 0);
-  }, 0);
-  return (
-    <section className="section admin-limits">
-      <div className="accounts-head">
-        <h2 className="section-title">Лимиты</h2>
-        {accounts.length > 0 && (
-          <span className="admin-meta">
-            {activeAccounts.length > 0 ? (
-              <>
-                Claude доступно сейчас <b>{pct(left)}</b> из {activeAccounts.length * 100}%
-              </>
-            ) : (
-              "Нет активных аккаунтов Claude"
-            )}
-          </span>
-        )}
-      </div>
-      <div className="accounts">
-        {accounts.map((a) => {
-          const status = accountStatus(a);
-          const pill = STATUS_PILLS[status];
-          const country = countryCode(a.country);
-          const errText =
-            a.error && (status === "banned" || status === "auth" || status === "error")
-              ? [a.error.http_status, a.error.message || a.error.code].filter(Boolean).join(" · ")
-              : null;
-          return (
-            <div
-              key={a.id}
-              className={`account${a.next ? " account-next" : ""}${a.blocked ? " account-out" : ""}${status === "banned" ? " account-banned" : ""}${status === "disabled" ? " account-disabled" : ""}`}
-            >
-              <div className="account-head">
-                <div className="account-title">
-                  <b>
-                    <i className="dot" style={{ background: a.color }} />
-                    <span className="account-name" title={a.name}>
-                      {a.name}
-                    </span>
-                    {country && (
-                      <img
-                        className="account-flag"
-                        src={`https://flagcdn.com/24x18/${country}.png`}
-                        srcSet={`https://flagcdn.com/48x36/${country}.png 2x`}
-                        width={16}
-                        height={12}
-                        alt={country.toUpperCase()}
-                        title={country.toUpperCase()}
-                      />
-                    )}
-                  </b>
-                  <small>
-                    Claude{a.next && <span className="account-next-label"> · следующий запрос</span>}
-                  </small>
-                </div>
-                {pill && <span className={`account-pill ${pill.cls}`}>{pill.label}</span>}
-              </div>
-              {a.limits.length === 0 && status === "ok" && <p className="admin-meta">Лимиты появятся после первого запроса через этот аккаунт.</p>}
-              {a.limits.map((l) => (
-                <AccountLimit key={l.window} limit={l} />
-              ))}
-              {errText && (
-                <p className="account-error-note" title={errText}>
-                  {errText}
-                </p>
-              )}
-            </div>
-          );
-        })}
-        {codex && <SubscriptionCard title="Codex" sub={codex} />}
-        {antigravity && <SubscriptionCard title="Gemini" sub={antigravity} />}
-        {antigravityClaude && <SubscriptionCard title="Claude · Google" sub={antigravityClaude} />}
-      </div>
-    </section>
-  );
-}
-
-/** One limit of an account: its name, when it resets, and the part used. */
-function AccountLimit({ limit: l }: { limit: Account["limits"][number] }) {
-  const used = Math.min(1, l.utilization);
-  // Fable resets with the week: its reset time would only repeat the week's.
-  const reset = l.window !== "7d_oi" && l.reset ? nearTime(l.reset) : null;
-  return (
-    <div className={`account-limit account-limit-${l.window}${used >= 1 ? " account-limit-out" : used === 0 ? " account-limit-zero" : ""}`}>
-      <div className="account-limit-head">
-        <span>
-          {WINDOW_LABELS[l.window] ?? l.window}
-          {/* ↻ marks a reset, as under the days of the week chart. */}
-          {reset && <small> · ↻ {reset}</small>}
-        </span>
-        <b>{pct(used)}</b>
-      </div>
-      <div className="limit-track">
-        <div className={`account-fill${used >= 0.9 ? " limit-fill-hot" : used >= 0.7 ? " limit-fill-warm" : ""}`} style={{ width: `${used * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-/** A subscription: its limits, and since when the hub has no fresh ones (Codex refreshes its sign-in only while it runs,
-    and Antigravity answers only while T3 runs it). */
-function SubscriptionCard({ title, sub }: { title: string; sub: Subscription }) {
-  const stale = Date.now() / 1000 - sub.updated_at > 600;
-  const plan = sub.plan && sub.plan[0].toUpperCase() + sub.plan.slice(1);
-  return (
-    <div className={`account${sub.blocked ? " account-out" : ""}${stale ? " account-stale" : ""}`}>
-      <div className="account-head">
-        <div className="account-title">
-          <b>{title}</b>
-          {/* Without a plan the line stays empty, so the rows line up with the other cards. */}
-          <small title={plan || undefined}>{plan || " "}</small>
-        </div>
-        {sub.blocked && <span className="account-pill account-pill-out">Исчерпан</span>}
-      </div>
-      {sub.limits.map((l) => (
-        <AccountLimit key={l.window} limit={l} />
-      ))}
-      {stale && <p className="account-stale-note">данные от {nearTime(sub.updated_at)}</p>}
-    </div>
-  );
-}
-
-/** A time near now: only the time today (Moscow), else the date and the time. */
-function nearTime(ts: number) {
-  return mskDate(ts) === mskDate(Date.now() / 1000) ? time(ts) : when(ts);
-}
-
-function dayTitle(date: string, today: string) {
-  return date === today ? "Сегодня" : `${weekday(date)}, ${shortDate(date)}`;
 }
 
 const SERVICES = [
@@ -1025,7 +516,7 @@ function PersonRow({ p, open, onToggle, ...props }: RowProps & { p: Person; open
           <span className="people-col people-col-today">{money(spend.today)}</span>
           <span className="people-col people-col-days7">
             {money(spend.days7)}
-            {spend.weekLimit > 0 && <span className="admin-meta">{pct(spend.weekLimit)} лимита</span>}
+            {spend.weekLimit > 0 && <span className="admin-meta">Claude {pct(spend.weekLimit, true)}</span>}
           </span>
           <span className="people-col people-col-total">{money(spend.total)}</span>
           <span className="people-chevron" aria-hidden>
@@ -1044,20 +535,20 @@ function PersonRow({ p, open, onToggle, ...props }: RowProps & { p: Person; open
               </div>
               {spend.codexTotal > 0 && (
                 <div className="stat">
-                  <span className="stat-label">Codex, всё время</span>
+                  <span className="stat-label">ChatGPT, всё время</span>
                   <span className="stat-value">{money(spend.codexTotal)}</span>
                   <span className="stat-sub">{spend.codexRequests.toLocaleString("ru-RU")} запр.</span>
                 </div>
               )}
               {spend.antigravityTotal > 0 && (
                 <div className="stat">
-                  <span className="stat-label">Antigravity, всё время</span>
+                  <span className="stat-label">Google AI, всё время</span>
                   <span className="stat-value">{money(spend.antigravityTotal)}</span>
                   <span className="stat-sub">{spend.antigravityRequests.toLocaleString("ru-RU")} запр.</span>
                 </div>
               )}
               <div className="stat">
-                <span className="stat-label">Gemini, всё время</span>
+                <span className="stat-label">Аудио Gemini, всё время</span>
                 <span className="stat-value">{money(spend.geminiTotal)}</span>
                 <span className="stat-sub">{minutes(spend.minutes)}</span>
               </div>
