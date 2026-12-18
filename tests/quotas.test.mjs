@@ -128,3 +128,18 @@ test("incomplete days also mark the week, with no invented historical tariff", a
   assert.equal(old.unknown,true);
   assert.deepEqual(old.notes,["Неизвестен тариф архивного аккаунта"]);
 });
+
+test("the first Claude reading belongs to the week, never to the first user or day", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const a = [{id:"a",provider:"claude",limits:[]}];
+  const bar = {account:"a",day:"d",returned:0,people:[],share:null,baseline:.09};
+  const chart = series(a,"",false,{resets:[],bars:[bar]},["d"]);
+  assert.equal(chart.total,.09);
+  assert.equal(chart.unknown,false);
+  assert.equal(chart.days[0].share,null);
+  assert.deepEqual(chart.notes,["9% без разбивки по дням"]);
+  const later = { ...bar, baseline:.01, share:.60, people:[{id:1,cost:12,share:.60}] };
+  const data = {resets:[],bars:[later]};
+  assert.equal(series(a,"",false,data,["d"]).total,.61);
+  assert.equal(series(a,"",true,data,["d"]).total,12);
+});

@@ -40,7 +40,7 @@ export interface Activity {
   claude_pool?: Pick<Account, "id" | "plan" | "weight" | "estimated">[];
   pool_inferred?: boolean;
   resets: { account: string; ts: number }[];
-  bars: { day: string; account: string; people: Usage[]; share: number | null; estimated: boolean; partial?: boolean; returned: number }[];
+  bars: { day: string; account: string; people: Usage[]; share: number | null; estimated: boolean; partial?: boolean; baseline?: number; returned: number }[];
 }
 
 export const brands = {
@@ -122,14 +122,15 @@ export function claudeBalance(accounts: Account[], now: number) {
 
 export function combine(activity: Activity, weights: Map<string, number>, day: string) {
   const rows = new Map<number | null, Usage>();
-  let total = 0, cost = 0, returned = 0;
+  let total = 0, cost = 0, returned = 0, baseline = 0;
   let observed = false, estimated = false, missing = false, partial = false;
   for (const b of activity.bars) {
     const weight = weights.get(b.account);
     if (weight === undefined || b.day !== day) continue;
     partial ||= !!b.partial;
-    if (!weight) partial ||= b.share != null || b.people.some(p => p.cost > 0);
-    else if (b.share == null && b.people.some(p => p.cost > 0)) missing = true;
+    baseline += weight * (b.baseline ?? 0);
+    if (!weight) partial ||= b.share != null || !!b.baseline || b.people.some(p => p.cost > 0);
+    else if (b.share == null && !b.baseline && b.people.some(p => p.cost > 0)) missing = true;
     if (weight && b.share != null) {
       total += weight * b.share;
       observed = true;
@@ -144,7 +145,7 @@ export function combine(activity: Activity, weights: Map<string, number>, day: s
       rows.set(p.id, row);
     }
   }
-  return { day, share: observed && !missing ? total : null, cost, estimated, returned, partial,
+  return { day, share: observed && !missing ? total : null, cost, estimated, returned, partial: partial || missing, baseline,
     people: [...rows.values()].sort((a,b) => (a.id ?? -1) - (b.id ?? -1)) };
 }
 
@@ -174,20 +175,22 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     for (const a of accounts) if (!weights.has(a.id)) weights.set(a.id, 0);
   }
   const days = dates.map(day => combine(activity, weights, day));
-  const partial = days.some(d => d.partial || (d.cost > 0 && d.share == null));
-  const unknown = days.every(d => d.share == null);
+  const baseline = days.reduce((sum, day) => sum + day.baseline, 0);
+  const partial = days.some(d => d.partial);
+  const unknown = !baseline && days.every(d => d.share == null);
   const estimated = days.some(d => d.estimated);
   const inferred = allClaude && activity.pool_inferred;
   const approximate = !dollars && (estimated || inferred || (pooled && scope.some(a => a.estimated)));
   const values = days.map(d => dollars ? d.cost : d.share);
-  const total = values.reduce<number>((s, v) => s + (v ?? 0), 0);
+  const total = values.reduce<number>((s, v) => s + (v ?? 0), dollars ? 0 : baseline);
   const notes = [];
   if (!dollars) {
     if (missingPlan) notes.push("Неизвестен тариф");
-    else if (unknown && allClaude && activity.bars.some(b => b.account === "claude-history" && b.share != null))
+    else if (unknown && allClaude && activity.bars.some(b => b.account === "claude-history" && (b.share != null || b.baseline)))
       notes.push("Неизвестен тариф архивного аккаунта");
     else if (unknown) notes.push("Нет замеров");
     else if (partial) notes.push("Есть пропуски");
+    if (baseline) notes.push(pct(baseline) + " без разбивки по дням");
     if (inferred && scope.length) notes.push("По активным в ту неделю");
     else if (estimated) notes.push("Оценка по API");
     if (pooled && !missingPlan) notes.push(scope.map(a => a.plan + " ×" + a.weight).join(" + "));
