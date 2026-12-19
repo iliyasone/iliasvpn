@@ -46,7 +46,7 @@ export interface Activity {
 export const brands = {
   claude: ["Claude", "/logos/claude-mark.png"],
   codex: ["ChatGPT", "/logos/openai-mark.png"],
-  antigravity: ["Google AI", "/logos/gemini-mark.png"],
+  antigravity: ["Google AI", "/logos/antigravity.svg"],
 } as const;
 
 export function localDate(ts: number) {

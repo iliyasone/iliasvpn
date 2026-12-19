@@ -723,6 +723,50 @@ code {
   box-shadow: 0 1px 2px var(--shadow);
 }
 
+.agy-setup {
+  scroll-margin-top: 20px;
+}
+
+.agy-setup .section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.agy-setup .step-note a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.agy-setup .step-note code {
+  white-space: nowrap;
+}
+
+.agy-setup .tabs {
+  margin: 0 0 20px;
+}
+
+.agy-setup .codeblock pre {
+  max-height: 16rem;
+}
+
+.agy-setup .codeblock {
+  margin-bottom: 8px;
+}
+
+.agy-setup .codeblock-bar {
+  padding: 0;
+}
+
+.agy-setup .codeblock-bar button {
+  width: 100%;
+  min-height: 44px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .key-head {
   margin-bottom: 32px;
 }
@@ -1309,6 +1353,10 @@ code {
 
 .new-key .admin-create {
   align-items: center;
+}
+
+.new-key .latest-meta {
+  flex-wrap: wrap;
 }
 
 .people-head {
