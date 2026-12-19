@@ -1,5 +1,5 @@
 # Run from cmd.exe or PowerShell. The personal key is passed locally, never in the download URL.
-param([string]$Hub, [string]$Key)
+param([string]$Hub, [string]$Key, [switch]$Update)
 $ErrorActionPreference = 'Stop'
 if ($Key -cnotmatch '^sk-hub-[0-9a-f]{48}$') { throw 'Invalid hub key. Copy the full command again.' }
 
@@ -12,13 +12,19 @@ $json = New-Object System.Web.Script.Serialization.JavaScriptSerializer
 $config = if (Test-Path -LiteralPath $settings) { $json.DeserializeObject([IO.File]::ReadAllText($settings)) } else { @{} }
 
 $cli = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
-if (!(Test-Path -LiteralPath $cli)) {
-    $cli = (Get-Command agy.exe -CommandType Application -ErrorAction SilentlyContinue).Source
+if (Test-Path -LiteralPath $cli) {
+    if ($Update) {
+        & $cli update
+        if ($LASTEXITCODE -ne 0) { throw 'Antigravity CLI update failed.' }
+    }
+} else {
+    # Recovery uses Google's standalone installer. Never update a T3-managed release in place.
+    $cli = if (!$Update) { (Get-Command agy.exe -CommandType Application -ErrorAction SilentlyContinue).Source }
 }
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
 $runtime = Join-Path $root "tools\antigravity-acp\win32-$arch"
 $managed = $false
-if (!$cli -and (Test-Path -LiteralPath "$runtime\active.json")) {
+if (!$Update -and !$cli -and (Test-Path -LiteralPath "$runtime\active.json")) {
     $release = (Get-Content -Raw -LiteralPath "$runtime\active.json" | ConvertFrom-Json).releaseId
     $managed = Test-Path -LiteralPath "$runtime\versions\$release\agy.exe" -PathType Leaf
 }

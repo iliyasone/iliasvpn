@@ -149,6 +149,12 @@ export function AntigravityPage({ me, platform }: { me: HubMe; platform: Antigra
                 </div>
               </li>
             </ol>
+            {windows && (
+              <Collapsible title="Если хаб просит обновить Antigravity">
+                <p>Закройте T3 Code, выполните команду в cmd или PowerShell и снова откройте T3 Code.</p>
+                <CodeBlock value={antigravitySetupCommand(HUB_URL, key.key, "windows-update")} secret={key.key} label="Копировать команду обновления" />
+              </Collapsible>
+            )}
           </section>
 
           <section className="section">

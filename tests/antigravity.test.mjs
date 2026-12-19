@@ -26,6 +26,7 @@ test("Windows gets one cmd/PowerShell line and keeps the key out of the download
   assert.doesNotMatch(cmd, /[\r\n]|python|<<|\/bin\/sh/i);
   assert.ok(cmd.includes(`DownloadString('${antigravityInstaller}')`));
   assert.ok(cmd.endsWith(`'${hub}' '${key}'"`));
+  assert.equal(antigravitySetupCommand(hub, key, "windows-update"), cmd.slice(0, -1) + ' -Update"');
   assert.match(usageCommand(hub, key, true), /^curl\.exe /);
 });
 
@@ -45,14 +46,24 @@ test("the native installer merges T3 settings, supports renewal and uses a recog
   if (windows) {
     mkdirSync(join(home, "agy", "bin"), { recursive: true });
     copyFileSync(process.execPath, join(home, "agy", "bin", "agy.exe"));
+    writeFileSync(join(home, "update"), 'require("node:fs").writeFileSync("version", "current")');
+    writeFileSync(join(home, "version"), "outdated");
   }
-  for (const token of ["sk-hub-" + "1".repeat(48), key]) {
-    const cmd = antigravitySetupCommand(hub, token, windows ? "windows" : "unix");
+  function install(token, target) {
+    const cmd = antigravitySetupCommand(hub, token, target);
     const local = new URL("../public/antigravity.ps1", import.meta.url).href;
     execFileSync(windows ? "cmd.exe" : "sh", windows ? ["/d", "/q"] : [], {
-      env, input: cmd.replace(antigravityInstaller, local) + (windows ? "\r\nexit %errorlevel%\r\n" : "\n"),
+      env, cwd: home, input: cmd.replace(antigravityInstaller, local) + (windows ? "\r\nexit %errorlevel%\r\n" : "\n"),
       timeout: 30000,
     });
+  }
+  const platform = windows ? "windows" : "unix";
+  install("sk-hub-" + "1".repeat(48), platform);
+  install(key, platform);
+  if (windows) {
+    assert.equal(readFileSync(join(home, "version"), "utf8"), "outdated");
+    install(key, "windows-update");
+    assert.equal(readFileSync(join(home, "version"), "utf8"), "current");
   }
   const raw = readFileSync(settings, "utf8");
   assert.ok(!raw.includes(key));

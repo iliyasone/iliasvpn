@@ -104,10 +104,11 @@ export function antigravityPlatform(userAgent: string, os?: string): Antigravity
 export const antigravityInstaller = "https://iliasvpn.vercel.app/antigravity.ps1";
 
 /** Pass the key to the local installer, never in the URL requested from the site. */
-export function antigravitySetupCommand(hub: string, key: string, platform: AntigravityPlatform): string {
+export function antigravitySetupCommand(hub: string, key: string, target: AntigravityPlatform | "windows-update"): string {
   const base = hub.replace(/\/$/, "");
-  if (platform === "windows") {
-    return `powershell.exe -NoProfile -Command "& ([scriptblock]::Create((New-Object Net.WebClient).DownloadString('${antigravityInstaller}'))) '${base}' '${key}'"`;
+  if (target !== "unix") {
+    const update = target === "windows-update" ? " -Update" : "";
+    return `powershell.exe -NoProfile -Command "& ([scriptblock]::Create((New-Object Net.WebClient).DownloadString('${antigravityInstaller}'))) '${base}' '${key}'${update}"`;
   }
   return `python3 - <<'EOF'
 import json, os, pathlib, stat
