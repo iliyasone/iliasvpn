@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Topbar } from "./Topbar";
 import { CodeBlock } from "./CodeBlock";
 import { Collapsible } from "./Collapsible";
@@ -5,7 +6,7 @@ import { CopyButton } from "./CopyButton";
 import { Secret } from "./Secret";
 import { DailyChart, ModelList, StatRow, ago, when } from "./HubUsage";
 import { HUB_URL, type HubMe, type HubSubscription } from "@/lib/hub";
-import { antigravityEnvSnippet, antigravitySetupCommand, usageCommand } from "@/lib/hub-setup";
+import { antigravityEnvSnippet, antigravityInstaller, antigravitySetupCommand, usageCommand, type AntigravityPlatform } from "@/lib/hub-setup";
 
 const EMPTY_TOTAL = { cost: 0, requests: 0, tokens: 0, last_used_at: null };
 const WINDOW_NAMES: Record<string, string> = { "7d": "Неделя · весь аккаунт", "5h": "Лимит на 5 часов" };
@@ -45,7 +46,8 @@ function QuotaBlock({ title, sub }: { title: string; sub: HubSubscription }) {
 }
 
 /** /antigravity for the signed-in key: Antigravity quotas, this key's spend, and 1-command T3 Code setup. */
-export function AntigravityPage({ me }: { me: HubMe }) {
+export function AntigravityPage({ me, platform }: { me: HubMe; platform: AntigravityPlatform }) {
+  const windows = platform === "windows";
   const { key } = me;
   const usage = key.antigravity_usage ?? { today: EMPTY_TOTAL, week: EMPTY_TOTAL, total: EMPTY_TOTAL, models: [] };
   const daily = key.daily.map((d) => ({ date: d.date, cost: d.antigravity ?? 0 }));
@@ -104,29 +106,45 @@ export function AntigravityPage({ me }: { me: HubMe }) {
 
       {key.antigravity && (
         <>
-          <section className="section">
-            <h2 className="section-title">Быстрая настройка T3 Code</h2>
+          <section className="section agy-setup" id="setup">
+            <h2 className="section-title">
+              <img src="/logos/antigravity.svg" width={26} height={26} alt="" />
+              Настройка Antigravity в T3 Code
+            </h2>
+            <nav className="tabs" aria-label="Система, на которой работает T3 Code">
+              <Link href="?os=windows#setup" className={windows ? "tab tab-active" : "tab"} aria-current={windows ? "page" : undefined}>Windows</Link>
+              <Link href="?os=unix#setup" className={windows ? "tab" : "tab tab-active"} aria-current={windows ? undefined : "page"}>macOS и Linux</Link>
+            </nav>
             <ol className="steps">
               <li className="step">
                 <div className="step-body">
-                  <p className="step-lead">Убедитесь, что установлен официальный Antigravity (agy)</p>
-                  <p className="step-note">Входить в аккаунт Google на этой машине не нужно.</p>
+                  {windows ? (
+                    <>
+                      <p className="step-lead">Откройте командную строку (cmd) или PowerShell</p>
+                      <p className="step-note">Если Antigravity CLI ещё нет, <a href={antigravityInstaller}>скрипт</a> установит его. Python и WSL не нужны.</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="step-lead">Откройте терминал на машине с T3 Code</p>
+                      <p className="step-note">Нужны Python 3 и <a href="https://antigravity.google/docs/getting-started/?tab=cli">Antigravity CLI</a>. Проверьте версию командой <code>agy --version</code>.</p>
+                    </>
+                  )}
                 </div>
               </li>
               <li className="step">
                 <div className="step-body">
-                  <p className="step-lead">Выполните одну команду в терминале</p>
-                  <CodeBlock value={antigravitySetupCommand(HUB_URL, key.key)} secret={key.key} />
-                  <p className="step-note">
-                    Скрипт положит файл токена с ключом хаба, поставит обёртку для отключения телеметрии и пропишет переменные в настройки T3 Code.
-                  </p>
+                  <p className="step-lead">Скопируйте команду кнопкой ниже, вставьте в терминал и нажмите Enter</p>
+                  <CodeBlock key={platform} value={antigravitySetupCommand(HUB_URL, key.key, platform)} secret={key.key} label="Копировать команду" />
+                  <p className="step-note">В команде есть личный ключ. Не пересылайте её.</p>
                 </div>
               </li>
               <li className="step">
                 <div className="step-body">
-                  <p className="step-lead">Перезапустите T3 Code и откройте Open provider setup → Sign in</p>
+                  <p className="step-lead">Перезапустите T3 Code</p>
                   <p className="step-note">
-                    Входить в Google не придётся — T3 Code просто проверит токен хаба и сразу загрузит модели. Запускать <code>agy-hub</code> напрямую в терминале не нужно. Если хаб попросит обновить версию клиента — выполните <code>agy update</code>.
+                    В Settings → Providers нажмите кнопку обновления (Refresh provider status).
+                    Затем выберите Antigravity в новом чате. Входить в Google не нужно.
+                    {!windows && <> Если хаб попросит обновить клиент, выполните <code>agy update</code>.</>}
                   </p>
                 </div>
               </li>
@@ -144,7 +162,7 @@ export function AntigravityPage({ me }: { me: HubMe }) {
           <section className="section">
             <h2 className="section-title">Проверить с машины</h2>
             <p className="step-note">Лимиты и расход этого ключа текстом:</p>
-            <CodeBlock value={usageCommand(HUB_URL, key.key)} secret={key.key} />
+            <CodeBlock key={platform} value={usageCommand(HUB_URL, key.key, windows)} secret={key.key} />
           </section>
         </>
       )}

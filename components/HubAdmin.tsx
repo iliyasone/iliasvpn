@@ -392,6 +392,15 @@ const SERVICES = [
   ["blancvpn", "BlancVPN"],
 ] as const;
 
+function AntigravityCommands({ hub, token }: { hub: string; token: string }) {
+  return (
+    <>
+      <CopyButton value={antigravitySetupCommand(hub, token, "windows")} label="Antigravity для Windows" />
+      <CopyButton value={antigravitySetupCommand(hub, token, "unix")} label="Antigravity для macOS и Linux" />
+    </>
+  );
+}
+
 function NewKey({
   hub,
   busy,
@@ -471,7 +480,7 @@ function NewKey({
               <CopyButton value={codexSetupCommand(hub, created.key)} label="Команда Codex" />
             )}
             {created.access.antigravity && (
-              <CopyButton value={antigravitySetupCommand(hub, created.key)} label="Команда Antigravity" />
+              <AntigravityCommands hub={hub} token={created.key} />
             )}
           </div>
         </div>
@@ -684,7 +693,7 @@ function KeyCard({ k, person, hub, busy, mains, onUpdate, onAct }: RowProps & { 
               />
             )}
             {k.codex && <CopyButton value={codexSetupCommand(hub, k.key)} label="Команда Codex" />}
-            {k.antigravity && <CopyButton value={antigravitySetupCommand(hub, k.key)} label="Команда Antigravity" />}
+            {k.antigravity && <AntigravityCommands hub={hub} token={k.key} />}
             <CopyButton value={usageCommand(hub, k.key)} label="Команда расхода" />
             <CopyButton value={k.key} label="Ключ" />
           </>

@@ -78,8 +78,8 @@ print("Codex -> ${base}")
 EOF`;
 }
 
-export function usageCommand(hub: string, key: string): string {
-  return `curl -s ${hub}/hub/me.txt -H "Authorization: Bearer ${key}"`;
+export function usageCommand(hub: string, key: string, windows = false): string {
+  return `${windows ? "curl.exe" : "curl"} -s ${hub}/hub/me.txt -H "Authorization: Bearer ${key}"`;
 }
 
 /** Manual environment variables for Antigravity in T3 Code (Settings → Providers → Antigravity). */
@@ -90,12 +90,25 @@ export function antigravityEnvSnippet(hub: string): string {
     `AICODE_ENDPOINT_URL=${base}/agy/aicode`,
     `USER_INFO_OVERRIDE_URL=${base}/agy/userinfo`,
     "AGY_ACP_FORCE_FILE_STORAGE=1",
+    "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1",
   ].join("\n");
 }
 
-/** One-command setup for Antigravity in T3 Code (writes hub token, installs --disable-telemetry wrapper, configures T3 settings). */
-export function antigravitySetupCommand(hub: string, key: string): string {
+export type AntigravityPlatform = "windows" | "unix";
+
+export function antigravityPlatform(userAgent: string, os?: string): AntigravityPlatform {
+  if (os === "windows" || os === "unix") return os;
+  return /Windows|Android|iPhone|iPad/i.test(userAgent) ? "windows" : "unix";
+}
+
+export const antigravityInstaller = "https://iliasvpn.vercel.app/antigravity.ps1";
+
+/** Pass the key to the local installer, never in the URL requested from the site. */
+export function antigravitySetupCommand(hub: string, key: string, platform: AntigravityPlatform): string {
   const base = hub.replace(/\/$/, "");
+  if (platform === "windows") {
+    return `powershell.exe -NoProfile -Command "& ([scriptblock]::Create((New-Object Net.WebClient).DownloadString('${antigravityInstaller}'))) '${base}' '${key}'"`;
+  }
   return `python3 - <<'EOF'
 import json, os, pathlib, stat
 
@@ -155,10 +168,14 @@ env_updates = {
     "AICODE_ENDPOINT_URL": f"{hub}/agy/aicode",
     "USER_INFO_OVERRIDE_URL": f"{hub}/agy/userinfo",
     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+    "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
 }
 
 for ud in t3_dirs:
-    ud.mkdir(parents=True, exist_ok=True)
+    launcher = ud / "hub" / "agy"
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    if not launcher.exists():
+        launcher.symlink_to(wrapper)
     ag_root = ud / "providers" / "antigravity"
     targets = {ag_root / default_hash / "antigravity-acp"}
     if ag_root.exists():
@@ -176,7 +193,7 @@ for ud in t3_dirs:
     ag["enabled"] = True
     cfg = ag.setdefault("config", {})
     cfg["authMethod"] = "oauth-personal"
-    cfg["binaryPath"] = str(wrapper)
+    cfg["binaryPath"] = str(launcher)
     existing_env = [e for e in (ag.get("environment") or []) if isinstance(e, dict) and e.get("name") not in env_updates]
     for k_name, k_val in env_updates.items():
         existing_env.append({"name": k_name, "value": k_val, "sensitive": False})
