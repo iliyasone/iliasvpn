@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, localDate, midnights, pct } from "./quotas";
 import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
@@ -182,6 +182,9 @@ export function HubAdmin({ hub }: { hub: string }) {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pending = useRef(0);
+  const revision = useRef(0);
+  const [saving, setSaving] = useState<string[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [sort, setSort] = useState<Sort>("total");
   const [showIdle, setShowIdle] = useState(false);
@@ -189,6 +192,8 @@ export function HubAdmin({ hub }: { hub: string }) {
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
+    if (pending.current) return;
+    const version = revision.current;
     const first = addDays(localDate(Date.now() / 1000), -29);
     const query = new URLSearchParams({ first, days: midnights(first, 30).join(",") });
     const res = await fetch("/api/hub/admin/keys?" + query, {
@@ -196,6 +201,7 @@ export function HubAdmin({ hub }: { hub: string }) {
     }).catch(() => null);
     if (!res) return setError("Сайт не отвечает.");
     const body = await res.json().catch(() => ({}));
+    if (version !== revision.current) return;
     if (!res.ok) return setError(body.error ?? `Ошибка ${res.status}`);
     setError(null);
     setData(body as Overview);
@@ -233,6 +239,34 @@ export function HubAdmin({ hub }: { hub: string }) {
 
   const update = useCallback((k: Key, fields: Record<string, unknown>) => call(`keys/${k.id}/update`, "POST", fields), [call]);
 
+  async function toggle(k: Key, service: Service, checked: boolean) {
+    const id = k.id + service;
+    function patch(value: boolean) {
+      revision.current++;
+      setData(prev => prev && ({ ...prev, keys: prev.keys.map(row =>
+        row.id === k.id ? { ...row, [service]: value } : row) }));
+    }
+    pending.current++;
+    setError(null);
+    setSaving(prev => [...prev, id]);
+    patch(checked);
+    try {
+      const res = await fetch(`/api/hub/admin/keys/${k.id}/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [service]: checked }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok || !(await res.json()).ok) throw new Error();
+    } catch {
+      patch(!checked);
+      setError(`Не удалось подтвердить изменение доступа для «${k.name}».`);
+    } finally {
+      pending.current--;
+      setSaving(prev => prev.filter(item => item !== id));
+    }
+  }
+
   async function act(k: Key, action: "revoke" | "restore" | "delete") {
     if (action === "delete" && !confirm(`Удалить ключ «${k.name}»? Статистика по нему останется без имени.`)) return;
     if (action === "delete") return call(`keys/${k.id}`, "DELETE");
@@ -255,7 +289,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   const cx = data.codex_usage;
   const ag = data.antigravity_usage;
 
-  const rowProps = { hub, busy, mains, onUpdate: update, onAct: act };
+  const rowProps = { hub, busy: busy || saving.length > 0, saving, toggle, mains, onUpdate: update, onAct: act };
 
   return (
     <>
@@ -293,7 +327,7 @@ export function HubAdmin({ hub }: { hub: string }) {
             {creating ? "Закрыть" : "+ Новый ключ"}
           </button>
         </div>
-        {creating && <NewKey hub={hub} busy={busy} onCreate={(body) => call("keys", "POST", body)} />}
+        {creating && <NewKey hub={hub} busy={busy || saving.length > 0} onCreate={(body) => call("keys", "POST", body)} />}
         {error && <p className="admin-error">{error}</p>}
 
         <div className="people-head">
@@ -384,6 +418,7 @@ function Stat({
   );
 }
 
+type Service = (typeof SERVICES)[number][0];
 const SERVICES = [
   ["claude", "Claude"],
   ["codex", "Codex"],
@@ -494,6 +529,8 @@ interface RowProps {
   busy: boolean;
   /** Main keys of all people, for "whose key". */
   mains: Key[];
+  saving: string[];
+  toggle: (k: Key, service: Service, checked: boolean) => void;
   onUpdate: (k: Key, fields: Record<string, unknown>) => Promise<unknown>;
   onAct: (k: Key, action: "revoke" | "restore" | "delete") => void;
 }
@@ -618,7 +655,7 @@ function ColorPick({ value, disabled, onCommit }: { value: string; disabled: boo
   return <input type="color" value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} />;
 }
 
-function KeyCard({ k, person, hub, busy, mains, onUpdate, onAct }: RowProps & { k: Key; person: Person }) {
+function KeyCard({ k, person, hub, busy, saving, toggle, mains, onUpdate, onAct }: RowProps & { k: Key; person: Person }) {
   const own = spendOf([k]);
   const isMain = k.id === person.main.id;
   const hasKeys = isMain && person.keys.length > 1;
@@ -676,7 +713,7 @@ function KeyCard({ k, person, hub, busy, mains, onUpdate, onAct }: RowProps & { 
         </label>
         {SERVICES.map(([service, label]) => (
           <label key={service}>
-            <input type="checkbox" checked={Boolean(k[service])} disabled={busy} onChange={(e) => onUpdate(k, { [service]: e.target.checked })} />
+            <input type="checkbox" checked={Boolean(k[service])} disabled={saving.length ? saving.includes(k.id + service) : busy} onChange={(e) => toggle(k, service, e.target.checked)} />
             {label}
           </label>
         ))}
