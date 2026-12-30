@@ -1,25 +1,26 @@
+export function claudeEnv(hub: string, key: string) {
+  return {
+    ANTHROPIC_BASE_URL: hub,
+    ANTHROPIC_AUTH_TOKEN: key,
+    DISABLE_TELEMETRY: "1",
+  };
+}
+
 /** Shell command that points Claude Code on a machine at the hub (merges into ~/.claude/settings.json). */
 export function setupCommand(hub: string, key: string): string {
   return `python3 - <<'EOF'
 import json, pathlib
 p = pathlib.Path.home() / ".claude" / "settings.json"
 d = json.loads(p.read_text()) if p.exists() else {}
-d.setdefault("env", {}).update({
-    "ANTHROPIC_BASE_URL": "${hub}",
-    "ANTHROPIC_AUTH_TOKEN": "${key}",
-})
+d.setdefault("env", {}).update(${JSON.stringify(claudeEnv(hub, key), null, 4)})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2))
-print("Claude Code -> ${hub}")
+print("Claude Code ->", d["env"]["ANTHROPIC_BASE_URL"])
 EOF`;
 }
 
 export function settingsSnippet(hub: string, key: string): string {
-  return JSON.stringify(
-    { env: { ANTHROPIC_BASE_URL: hub, ANTHROPIC_AUTH_TOKEN: key } },
-    null,
-    2,
-  );
+  return JSON.stringify({ env: claudeEnv(hub, key) }, null, 2);
 }
 
 /** Launch arguments for T3 Code's Codex provider (needs only CODEX_API_KEY in Environment, no config.toml edit). */

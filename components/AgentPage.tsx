@@ -5,11 +5,13 @@ import { CopyButton } from "./CopyButton";
 import { Secret } from "./Secret";
 import { DailyChart, LimitBars, ModelList, StatRow, WeekBar, ago } from "./HubUsage";
 import { HUB_URL, type HubMe } from "@/lib/hub";
-import { settingsSnippet, setupCommand, usageCommand } from "@/lib/hub-setup";
+import { claudeEnv, settingsSnippet, setupCommand, usageCommand } from "@/lib/hub-setup";
 
 /** /claude for the signed-in key (person or agent): the account's limits, this key's spend, and how to connect. */
 export function AgentPage({ me }: { me: HubMe }) {
   const { key } = me;
+  const env = claudeEnv(HUB_URL, key.key);
+  const variables = Object.entries(env).map(([name, value]) => `${name}=${value}`).join("\n");
   return (
     <div className="container">
       <Topbar back="/" />
@@ -49,7 +51,13 @@ export function AgentPage({ me }: { me: HubMe }) {
             <code><Secret value={key.key} /></code>
             <CopyButton value={key.key} label="Копировать" />
           </dd>
+          <dt>Отключить телеметрию · DISABLE_TELEMETRY</dt>
+          <dd className="email-chip">
+            <code>{env.DISABLE_TELEMETRY}</code>
+            <CopyButton value={env.DISABLE_TELEMETRY} />
+          </dd>
         </dl>
+        <p className="step-note">Если хаб уже подключён, добавьте только DISABLE_TELEMETRY.</p>
       </section>
 
       <section className="section">
@@ -63,8 +71,8 @@ export function AgentPage({ me }: { me: HubMe }) {
           </li>
           <li className="step">
             <div className="step-body">
-              <p className="step-lead">Environment → Variables → Add variable — две переменные</p>
-              <CodeBlock value={`ANTHROPIC_BASE_URL=${HUB_URL}\nANTHROPIC_AUTH_TOKEN=${key.key}`} secret={key.key} />
+              <p className="step-lead">Environment → Variables → Add variable</p>
+              <CodeBlock value={variables} secret={key.key} />
               <p className="step-note">Ключ оставьте скрытым (sensitive).</p>
             </div>
           </li>
@@ -79,9 +87,10 @@ export function AgentPage({ me }: { me: HubMe }) {
 
       <section className="section">
         <h2 className="section-title">Claude Code в терминале</h2>
-        <p className="step-note">Команда записывает обе переменные в ~/.claude/settings.json на машине.</p>
+        <p className="step-note">Команда обновит раздел env в ~/.claude/settings.json. Затем перезапустите Claude Code.</p>
         <CodeBlock value={setupCommand(HUB_URL, key.key)} secret={key.key} />
         <Collapsible title="Или вручную: ~/.claude/settings.json">
+          <p className="step-note">Добавьте переменные в раздел env, сохранив остальные настройки.</p>
           <CodeBlock value={settingsSnippet(HUB_URL, key.key)} secret={key.key} />
         </Collapsible>
       </section>
