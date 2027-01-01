@@ -87,8 +87,26 @@ export interface HubLimit {
   updated_at: number;
 }
 
+export interface MemberAccount {
+  number: number;
+  plan: string | null;
+  estimated: boolean;
+  next: boolean;
+  available: boolean;
+  limits: {
+    window: "7d" | "5h" | "7d_oi";
+    reset: number | null;
+    updated_at: number;
+    utilization: number | null;
+    mine?: number;
+    others?: number;
+    returned?: number;
+  }[];
+}
+
 export interface HubMe {
   key: HubKey;
+  claude_accounts?: MemberAccount[];
   limits: HubLimit[];
   week_start: number;
   /** Part of the weekly limit Anthropic gave back mid-week (0..1) and when; null if none. */

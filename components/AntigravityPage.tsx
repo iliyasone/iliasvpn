@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { T3Variables } from "./T3Variables";
 import { Topbar } from "./Topbar";
 import { CodeBlock } from "./CodeBlock";
 import { Collapsible } from "./Collapsible";
@@ -6,7 +7,7 @@ import { CopyButton } from "./CopyButton";
 import { Secret } from "./Secret";
 import { DailyChart, ModelList, StatRow, ago, when } from "./HubUsage";
 import { HUB_URL, type HubMe, type HubSubscription } from "@/lib/hub";
-import { antigravityEnvSnippet, antigravityInstaller, antigravitySetupCommand, usageCommand, type AntigravityPlatform } from "@/lib/hub-setup";
+import { antigravityEnvironment, antigravityInstaller, antigravitySetupCommand, usageCommand, type AntigravityPlatform } from "@/lib/hub-setup";
 
 const EMPTY_TOTAL = { cost: 0, requests: 0, tokens: 0, last_used_at: null };
 const WINDOW_NAMES: Record<string, string> = { "7d": "Неделя · весь аккаунт", "5h": "Лимит на 5 часов" };
@@ -142,7 +143,8 @@ export function AntigravityPage({ me, platform }: { me: HubMe; platform: Antigra
                 <div className="step-body">
                   <p className="step-lead">Перезапустите T3 Code</p>
                   <p className="step-note">
-                    В Settings → Providers нажмите кнопку обновления (Refresh provider status).
+                    Откройте «Настройки → Провайдеры» и нажмите «Обновить статус провайдера».
+                    <span lang="en"> Settings → Providers → Refresh provider status.</span>
                     Затем выберите Antigravity в новом чате. Входить в Google не нужно.
                     {!windows && <> Если хаб попросит обновить клиент, выполните <code>agy update</code>.</>}
                   </p>
@@ -160,8 +162,7 @@ export function AntigravityPage({ me, platform }: { me: HubMe; platform: Antigra
           <section className="section">
             <h2 className="section-title">Ручные переменные среды</h2>
             <Collapsible title="Показать переменные для ручной настройки в T3 Code">
-              <p className="step-note">Settings → Providers → Antigravity → Environment:</p>
-              <CodeBlock value={antigravityEnvSnippet(HUB_URL)} />
+              <T3Variables provider="Antigravity" variables={antigravityEnvironment(HUB_URL)} />
             </Collapsible>
           </section>
 

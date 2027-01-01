@@ -18,7 +18,10 @@ function Glyph({ icon }: { icon: "edit" | "refresh" | "save" | "cancel" }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={path} /></svg>;
 }
 
-function Registration({ account: a }: { account: Account }) {
+type Identity = Pick<Account, "name" | "machine" | "ip" | "email">;
+type Archived = Identity & Pick<Account, "id" | "status" | "plan" | "estimated"> & { inactive?: "disabled" | "removed" };
+
+function Registration({ account: a }: { account: Identity }) {
   const [reveal, setReveal] = useState(false);
   return (
     <div className="registration">
@@ -102,9 +105,12 @@ function Limit({ item, label, now, main, linked, sharedReset, used, promo, pace 
   );
 }
 
+type Update = { name: string; plan?: string } | { archived: boolean };
+type Change = (id: string, update?: Update) => Promise<string | null>;
+
 function AccountCard({ account: a, now, change, used }: {
   used: boolean;
-  account: Account; now: number; change: (id: string, name?: string, plan?: string) => Promise<string | null>;
+  account: Account; now: number; change: Change;
 }) {
   const [editing, edit] = useState(false);
   const [pending, setPending] = useState(false);
@@ -147,12 +153,12 @@ function AccountCard({ account: a, now, change, used }: {
     return () => clearTimeout(t);
   }, [message]);
 
-  async function save(name?: string, plan?: string) {
+  async function save(update?: Update) {
     if (pending) return;
     setPending(true);
     setMessage("");
     try {
-      const note = await change(a.id, name, plan);
+      const note = await change(a.id, update);
       edit(false);
       if (note) setMessage(note);
     } catch (e) {
@@ -177,7 +183,7 @@ function AccountCard({ account: a, now, change, used }: {
           e.preventDefault();
           const fields = new FormData(e.currentTarget);
           const plan = fields.get("plan");
-          void save(String(fields.get("name")).trim(), typeof plan === "string" && plan !== planChoice ? plan : undefined);
+          void save({ name: String(fields.get("name")).trim(), plan: typeof plan === "string" && plan !== planChoice ? plan : undefined });
         }}
           onKeyDown={e => { if (e.key === "Escape") edit(false); }}>
           <input name="name" aria-label="Имя аккаунта" autoFocus defaultValue={a.name} required maxLength={48} disabled={pending} />
@@ -219,6 +225,9 @@ function AccountCard({ account: a, now, change, used }: {
           <Limit used={used} key={w.window} label="5 часов" item={w} now={now} />
         ))}
       </div>}
+      {a.archived === false && ["banned", "auth", "denied", "billing"].includes(a.status) &&
+        <button type="button" className="archive-action" disabled={pending || editing}
+          aria-label={`В архив · ${a.name}`} onClick={() => save({ archived: true })}>В архив</button>}
       <div className={`quota-footer${stale ? " needs-update" : ""}`}>
         <div role="status" title={update ? stamp(update) : undefined}>
           {message || (pending ? "Обновление…" : <>
@@ -238,7 +247,35 @@ function AccountCard({ account: a, now, change, used }: {
 }
 
 type Notice = { id: number; name: string; state: "banned" | "billing"; started_at: number; ended_at: number | null };
-type ResponseData = { accounts: Account[]; notices?: Notice[]; message?: string; warning?: string };
+type ResponseData = { accounts: Account[]; archive?: Archived[]; notices?: Notice[]; message?: string; warning?: string };
+
+function Archive({ items, change }: { items: Archived[]; change: Change }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function restore(id: string) {
+    setPending(true);
+    setError("");
+    try { await change(id, { archived: false }); }
+    catch (e) { setError(e instanceof Error ? e.message : "Не удалось вернуть аккаунт."); }
+    finally { setPending(false); }
+  }
+
+  if (!items.length) return null;
+  return <details className="account-archive">
+    <summary>Архив Claude ({items.length})</summary>
+    {items.map(a => <div key={a.id} className="archived-account">
+      <div><b>{a.name}</b><span> · {a.estimated && "≈"}{a.plan ?? "Тариф неизвестен"}</span>
+        <small>{[a.inactive === "removed" ? "Удалён из хаба" : a.inactive ? "Отключён" : "",
+          statuses[a.status]].filter(Boolean).join(" · ")}</small>
+      </div>
+      <Registration account={a} />
+      {!a.inactive && <button className="archive-action" type="button" disabled={pending}
+        aria-label={`Вернуть на дашборд · ${a.name}`} onClick={() => restore(a.id)}>Вернуть на дашборд</button>}
+    </div>)}
+    {error && <p className="admin-error" role="alert">{error}</p>}
+  </details>;
+}
 
 function Notifications({ items }: { items: Notice[] }) {
   const [seen, setSeen] = useState(0);
@@ -276,6 +313,7 @@ function Notifications({ items }: { items: Notice[] }) {
 
 export function ProviderDashboard() {
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [retired, setRetired] = useState<Archived[]>([]);
   const [hideBanned, setHideBanned] = useState(false);
   const [used, setUsed] = useState(false);
   useEffect(() => { setHideBanned(localStorage.getItem("claude-hide-banned") === "1"); }, []);
@@ -292,6 +330,7 @@ export function ProviderDashboard() {
       const result = await adminData<ResponseData>("accounts");
       if (request.current !== id) return;
       setAccounts(result.accounts);
+      setRetired(result.archive ?? []);
       setNotices(result.notices ?? []);
       setError(result.warning ?? "");
     } catch {
@@ -310,12 +349,14 @@ export function ProviderDashboard() {
     return () => { active = false; clearTimeout(timer); request.current++; };
   }, [load]);
 
-  async function change(id: string, name?: string, plan?: string) {
-    const res = await adminData<ResponseData>(name === undefined ? "accounts/refresh" : "accounts/rename", { id, name, plan });
+  async function change(id: string, update?: Update) {
+    const action = !update ? "refresh" : "archived" in update ? "archive" : "rename";
+    const res = await adminData<ResponseData>("accounts/" + action, { id, ...update });
     request.current++;
     setAccounts(res.accounts);
+    setRetired(res.archive ?? []);
     setNotices(res.notices ?? []);
-    if (name === undefined || plan !== undefined) bump(n => n + 1);
+    if (!update || "archived" in update || update.plan !== undefined) bump(n => n + 1);
     setNow(Date.now() / 1000);
     setError(res.warning ?? "");
     return res.message ?? null;
@@ -323,8 +364,12 @@ export function ProviderDashboard() {
 
   if (!accounts && !error) return <p className="step-note">Загружаю лимиты…</p>;
   const live = (accounts ?? []).filter(a => a.status !== "disabled");
-  const banned = live.filter(a => a.status === "banned").length;
-  const visible = live.filter(a => !hideBanned || a.status !== "banned");
+  const active = live.filter(a => !a.archived);
+  const history: Account[] = [...live, ...retired.map(a => ({
+    ...a, provider: "claude" as const, archived: true, limits: [], monthly_usd: null,
+  }))];
+  const banned = active.filter(a => a.status === "banned").length;
+  const visible = active.filter(a => !hideBanned || a.status !== "banned");
   const balance = claudeBalance(live, now);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneLabel = new Intl.DateTimeFormat("ru", { timeZoneName: "longGeneric" })
@@ -349,11 +394,10 @@ export function ProviderDashboard() {
         <Notifications items={notices} />
       </div>
       {error && <p className="admin-error" role="alert">{error} <button className="linkbtn" onClick={load}>Повторить</button></p>}
-      {accounts && !live.length && !error && <p className="step-note">Нет активных подписок.</p>}
-      {live.length > 0 && <>
-        <div className="quota-grid">{visible.map(a => <AccountCard used={used} key={a.id} account={a} now={now} change={change} />)}</div>
-        <UsageWeek accounts={live} hideBanned={hideBanned} today={localDate(now)} current={monday(localDate(now))} zone={zone} revision={revision} />
-      </>}
+      {accounts && !active.length && !error && <p className="step-note">Нет активных подписок.</p>}
+      {visible.length > 0 && <div className="quota-grid">{visible.map(a => <AccountCard used={used} key={a.id} account={a} now={now} change={change} />)}</div>}
+      <Archive items={[...live.filter(a => a.archived), ...retired]} change={change} />
+      {history.length > 0 && <UsageWeek accounts={history} hideBanned={hideBanned} today={localDate(now)} current={monday(localDate(now))} zone={zone} revision={revision} />}
     </div>
   );
 }

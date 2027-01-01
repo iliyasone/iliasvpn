@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import {
-  antigravityEnvSnippet, antigravityInstaller, antigravityPlatform, antigravitySetupCommand, usageCommand,
+  antigravityEnvironment, antigravityInstaller, antigravityPlatform, antigravitySetupCommand, usageCommand,
 } from "../lib/hub-setup.ts";
 
 const hub = "https://hub.example";
@@ -86,8 +86,7 @@ test("the native installer merges T3 settings, supports renewal and uses a recog
   assert.deepEqual(args.filter(arg => arg !== "--disable-telemetry"), ["--gemini-dir", home]);
   assert.equal(args.length, 3);
   assert.deepEqual(a.environment.find(e => e.name === proxy.name), proxy);
-  for (const line of antigravityEnvSnippet(hub).split("\n")) {
-    const [name, value] = line.split("=");
+  for (const [name, value] of Object.entries(antigravityEnvironment(hub))) {
     assert.deepEqual(a.environment.filter(e => e.name === name).map(e => e.value), [value]);
   }
   const id = createHash("sha256").update("antigravity").digest("hex");
