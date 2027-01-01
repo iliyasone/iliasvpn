@@ -236,3 +236,116 @@ p.quota-alert { font-size: 12px; overflow-wrap: anywhere; }
   .admin-spend .stats { grid-template-columns: 1fr; }
   .admin-spend .stat { display: grid; }
 }
+
+.dashboard-heading { flex-wrap: wrap; gap: 8px 14px; }
+.limit-mode, .notice-button, .registration, .account-email {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.limit-mode { padding: 3px; border-radius: 9px; background: var(--soft); gap: 2px; }
+.limit-mode button, .ban-toggle, .notice-button {
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 30px;
+}
+.limit-mode button { padding: 3px 11px; border-radius: 7px; }
+.limit-mode button[aria-pressed=true] {
+  background: var(--bg);
+  box-shadow: 0 1px 3px var(--shadow);
+  color: var(--text);
+  font-weight: 500;
+}
+.ban-toggle:hover, .notice-button:hover, .notice-button[aria-expanded=true] { color: var(--text); }
+.hub-notices { position: relative; }
+.notice-button > span:empty { display: none; }
+.notice-button b {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 10px;
+  background: var(--blanc);
+  color: white;
+  font-size: 11px;
+}
+.notice-list {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(340px, 100vw - 32px);
+  max-height: min(480px, 65vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  box-shadow: 0 8px 30px var(--shadow);
+  font-size: 13px;
+  background: var(--bg);
+}
+.notice-list > * { padding: 13px 15px; }
+.notice-list > * + * { border-top: 1px solid var(--line); }
+.notice-list small { font-size: 12px; color: var(--muted); }
+.registration { justify-content: space-between; flex-wrap: wrap; margin: -8px 0 10px; }
+.registration, .claude-benefits { color: var(--muted); font-size: 12px; }
+.machine, .account-email { min-height: 26px; max-width: 100%; }
+.machine { position: relative; color: var(--ink-soft); text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.machine [role=tooltip] {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  z-index: 1;
+  background: var(--text);
+  color: var(--bg);
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.machine:is(:hover, :focus) [role=tooltip] { display: block; }
+.account-email { overflow-wrap: anywhere; text-align: left; }
+.account-email svg { flex: none; }
+.account-email[aria-pressed=false] span { filter: blur(4px); user-select: none; }
+.account-email[aria-pressed=true] span { user-select: text; color: var(--text); }
+.account-email:hover, .machine:hover, .claude-benefits summary:hover { color: var(--text); }
+.quota-rail { position: relative; }
+.quota-rail > span {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--text);
+  border-radius: 1px;
+}
+.double-badge, .claude-benefits b { color: light-dark(#245ca7,#8abaff); }
+.double-badge {
+  display: inline-block;
+  background: var(--blanc-tint);
+  border-radius: 9px;
+  margin-left: 5px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+.pace-note { font-size: 12px; margin: -5px 0 10px; }
+.claude-benefits { border-top: 1px solid var(--line); padding: 8px 0 4px; line-height: 1.65; }
+.claude-benefits summary { cursor: pointer; color: var(--ink-soft); }
+.claude-benefits p { margin: 4px 0; }
+@media (max-width: 900px) {
+  .dashboard-heading > span { order: 4; width: 100%; max-width: none; text-align: left; margin: 0; }
+  .hub-notices { margin-left: auto; }
+}
+@media (max-width: 620px) {
+  .registration { margin-top: -6px; }
+  .account-email, .machine, .notice-button, .ban-toggle, .limit-mode button { min-height: 36px; }
+  .dashboard-heading { gap: 4px 8px; }
+  .limit-mode { margin-left: auto; }
+  .hub-notices { order: 2; }
+  .ban-toggle { order: 1; }
+  .dashboard-heading > span { order: 1; width: auto; align-self: center; }
+  .dashboard-heading:has(.ban-toggle) > span { order: 5; width: 100%; }
+  .dashboard-heading h1 { flex: 1; }
+  .combined-balance { order: 4; }
+}
+@media (min-width: 621px) {
+  .quota-grid:has(.registration) .quota-card:not(.claude) .quota-identity { margin-bottom: 39px; }
+}

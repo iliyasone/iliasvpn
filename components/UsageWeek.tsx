@@ -102,7 +102,8 @@ function ProviderChart({ chart, max, setFilter, today, selected, pick, dollars }
   );
 }
 
-export function UsageWeek({ accounts, today, current, zone, revision }: {
+export function UsageWeek({ accounts, today, current, zone, revision, hideBanned }: {
+  hideBanned: boolean;
   accounts: Account[]; today: string; current: string; zone: string; revision: number;
 }) {
   const [shown, show] = useState<string | null>(null);
@@ -136,7 +137,7 @@ export function UsageWeek({ accounts, today, current, zone, revision }: {
   const selected = picked ?? (dates.includes(today) ? dates.indexOf(today) : 0);
   const charts = activity?.monday === week ? providers.flatMap(p => {
     const group = accounts.filter(a => a.provider === p);
-    return group.length ? [series(group, filters[p] ?? "", dollars, activity, dates)] : [];
+    return group.length ? [series(group, filters[p] ?? "", dollars, activity, dates, hideBanned)] : [];
   }) : [];
   const max = Math.max(dollars ? 1 : .25, ...charts.flatMap(c => c.values.map(v => v ?? 0))) * 1.28;
   return (
