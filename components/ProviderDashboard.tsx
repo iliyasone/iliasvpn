@@ -126,6 +126,7 @@ function AccountCard({ account: a, now, change, used }: {
   const details = a.status === "billing" ? "После продления обновите лимиты."
     : a.status === "banned" ? "Anthropic заблокировал аккаунт."
     : a.status === "auth" && a.error?.message?.includes("token has been revoked") ? "Токен отозван. Войдите в Claude заново."
+    : a.error?.code === "account_on_hold" ? "Anthropic ограничил доступ к аккаунту."
     : a.status === "denied" ? "Доступ отклонён. Причина не указана."
     : [a.error?.http_status, a.error?.message || a.error?.code].filter(Boolean).join(" · ");
   const title = [brand, a.plan].filter(Boolean).join(" ");

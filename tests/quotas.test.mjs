@@ -177,3 +177,19 @@ test("hiding a banned account removes its selector but keeps historical totals",
   assert.equal(chart.choices.some(([id]) => id === "2"),false);
   assert.equal(chart.total,12);
 });
+
+test("hiding the second account keeps the first selected and removes hidden reset markers", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const accounts = ["ok","banned"].map((status,i) => ({provider:"claude",status,id:String(i),name:status,weight:5,limits:[]}));
+  const activity = {
+    resets: [{account:"1",ts:1781512200}], claude_pool: accounts,
+    bars: [5,20].map((cost,i) => ({day:"d",account:String(i),share:.2,returned:0,people:[{id:1,cost,share:.2}]})),
+  };
+  const selected = series(accounts,"0",true,activity,["d"],true);
+  assert.equal(selected.selected,"0");
+  assert.equal(selected.total,5);
+  const all = series(accounts,"",true,activity,["d"],true);
+  assert.equal(all.total,25);
+  assert.deepEqual(all.resets,[]);
+  assert.equal(series(accounts,"",true,activity,["d"]).resets.length,1);
+});

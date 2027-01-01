@@ -169,7 +169,7 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
   const selectable = accounts.filter(a => !hideBanned || a.status !== "banned");
   const choices = google
     ? [...(dollars ? [["both", "Все модели"]] : []), ["gemini", "Gemini"], ["antigravity-claude", "Claude"]]
-    : selectable.length > 1 ? [["", "Все аккаунты"], ...selectable.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
+    : accounts.length > 1 && selectable.length ? [["", "Все аккаунты"], ...selectable.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
   const selected = choices.find(([id]) => id === filter)?.[0] ?? choices[0]?.[0] ?? "";
   const group = accounts.filter(a => a.id === selected);
   const allClaude = provider === "claude" && !selected;
@@ -210,7 +210,7 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     else if (estimated) notes.push("Оценка по API");
     if (pooled && !missingPlan) notes.push(scope.map(a => a.plan + " ×" + a.weight).join(" + "));
   }
-  const resets = accounts.filter(a => scope.some(member => member.id === a.id)).flatMap(a => {
+  const resets = selectable.filter(a => scope.some(member => member.id === a.id)).flatMap(a => {
     const ids = google && selected === "both" ? [a.id, "antigravity-claude"]
       : [selected === "antigravity-claude" ? selected : a.id];
     return ids.flatMap(id => {
