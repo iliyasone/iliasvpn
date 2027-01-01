@@ -18,7 +18,12 @@ export interface Account {
   estimated?: boolean;
   weight?: number;
   fable?: "unconfirmed" | "credits_only";
-  status: "ok" | "quota" | "auth" | "error" | "banned" | "disabled";
+  status: "ok" | "quota" | "auth" | "error" | "banned" | "billing" | "denied" | "disabled";
+  machine?: string | null;
+  ip?: string | null;
+  email?: string | null;
+  double_until?: number | null;
+  reset_snapshot?: { count: number; date: string; expires_at?: number } | null;
   next?: boolean;
   error?: { http_status?: number; code?: string; message?: string };
   limits: WindowLimit[];
@@ -103,8 +108,17 @@ export function left(w: WindowLimit | undefined, now: number) {
   return Math.max(0, 1 - w.utilization);
 }
 
+export function weeklyPace(a: Account, now: number) {
+  const w = a.limits.find(w => w.window === "7d");
+  if (a.provider !== "claude" || a.status !== "ok" || !w?.reset || w.reset <= now ||
+      w.utilization == null || now - w.updated_at > 3600) return null;
+  const elapsed = 1 - (w.reset - now) / (7 * 86400);
+  if (elapsed < 0 || elapsed > 1) return null;
+  return { elapsed, onTrack: w.utilization <= elapsed };
+}
+
 function inPool(a: Account) {
-  return a.provider === "claude" && a.status !== "banned" && a.status !== "disabled";
+  return a.provider === "claude" && !["banned", "billing", "denied", "disabled"].includes(a.status);
 }
 
 export function claudeBalance(accounts: Account[], now: number) {
@@ -149,12 +163,13 @@ export function combine(activity: Activity, weights: Map<string, number>, day: s
     people: [...rows.values()].sort((a,b) => (a.id ?? -1) - (b.id ?? -1)) };
 }
 
-export function series(accounts: Account[], filter: string, dollars: boolean, activity: Activity, dates: string[]) {
+export function series(accounts: Account[], filter: string, dollars: boolean, activity: Activity, dates: string[], hideBanned = false) {
   const provider = accounts[0].provider;
   const google = provider === "antigravity" && !!accounts[0].google_claude;
+  const selectable = accounts.filter(a => !hideBanned || a.status !== "banned");
   const choices = google
     ? [...(dollars ? [["both", "Все модели"]] : []), ["gemini", "Gemini"], ["antigravity-claude", "Claude"]]
-    : accounts.length > 1 ? [["", "Все аккаунты"], ...accounts.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
+    : accounts.length > 1 && selectable.length ? [["", "Все аккаунты"], ...selectable.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];
   const selected = choices.find(([id]) => id === filter)?.[0] ?? choices[0]?.[0] ?? "";
   const group = accounts.filter(a => a.id === selected);
   const allClaude = provider === "claude" && !selected;
@@ -195,7 +210,7 @@ export function series(accounts: Account[], filter: string, dollars: boolean, ac
     else if (estimated) notes.push("Оценка по API");
     if (pooled && !missingPlan) notes.push(scope.map(a => a.plan + " ×" + a.weight).join(" + "));
   }
-  const resets = accounts.filter(a => scope.some(member => member.id === a.id)).flatMap(a => {
+  const resets = selectable.filter(a => scope.some(member => member.id === a.id)).flatMap(a => {
     const ids = google && selected === "both" ? [a.id, "antigravity-claude"]
       : [selected === "antigravity-claude" ? selected : a.id];
     return ids.flatMap(id => {

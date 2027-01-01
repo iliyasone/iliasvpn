@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ago } from "./HubUsage";
-import { adminData, brands, claudeBalance, left, localDate, monday, pct, stamp, until, type Account, type WindowLimit } from "./quotas";
+import { adminData, brands, claudeBalance, left, localDate, monday, pct, stamp, until, weeklyPace, type Account, type WindowLimit } from "./quotas";
 import { UsageWeek } from "./UsageWeek";
 import "./dashboard.css";
 
-const statuses = { ok: "", quota: "Исчерпан", auth: "Нужен вход", error: "Ошибка", banned: "Забанен", disabled: "" };
+const statuses = { ok: "", quota: "Исчерпан", auth: "Нужен вход", error: "Ошибка", banned: "Забанен", billing: "Проверить оплату", denied: "Нет доступа", disabled: "" };
 
 function Glyph({ icon }: { icon: "edit" | "refresh" | "save" | "cancel" }) {
   const path = {
@@ -18,11 +18,45 @@ function Glyph({ icon }: { icon: "edit" | "refresh" | "save" | "cancel" }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={path} /></svg>;
 }
 
-function Meter({ value }: { value: number | null }) {
-  return <span className="quota-rail" aria-hidden><i style={{ width: (value ?? 0) * 100 + "%" }} /></span>;
+function Registration({ account: a }: { account: Account }) {
+  const [reveal, setReveal] = useState(false);
+  return (
+    <div className="registration">
+      {a.machine ? <button type="button" className="machine" aria-label={`Место регистрации · ${a.machine}`}
+        onClick={e => e.currentTarget.focus()}>{a.machine}
+        {a.ip && <span role="tooltip">{a.ip}</span>}
+      </button> : <span>Место регистрации неизвестно</span>}
+      {a.email ? <button type="button" className="account-email" aria-pressed={reveal}
+        aria-label={reveal ? `Скрыть почту · ${a.email}` : `Показать почту · ${a.name}`}
+        onClick={() => setReveal(!reveal)} onBlur={() => setReveal(false)}>
+        <span aria-hidden={!reveal}>{reveal ? a.email : "••••••••@••••••.•••"}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+          <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+          {reveal && <path d="M3 3l18 18" />}
+        </svg>
+      </button> : <span>Почта неизвестна</span>}
+    </div>
+  );
 }
 
-function Limit({ item, label, now, main, linked, sharedReset }: {
+function Benefits({ account, now }: { account: Account; now: number }) {
+  const { double_until: end, reset_snapshot: resets } = account;
+  return <div className="claude-benefits">
+    {end && end > now && <details>
+      <summary>Праздничная акция <b>×2</b> до {stamp(end)}</summary>
+      <p>Новые сообщения расходуют вдвое меньше пятичасового и недельного лимитов. Уже потраченное не меняется.</p>
+    </details>}
+    <div>Бесплатные сбросы{resets
+      ? <> на {new Date(resets.date + "T12:00").toLocaleDateString("ru", { day: "numeric", month: "short" })} — {resets.count}
+        {resets.expires_at && <> · до {stamp(resets.expires_at)}</>}</>
+      : " — нет данных"}</div>
+  </div>;
+}
+
+function Limit({ item, label, now, main, linked, sharedReset, used, promo, pace }: {
+  used: boolean;
+  promo?: boolean;
+  pace?: ReturnType<typeof weeklyPace>;
   item?: WindowLimit;
   label: string;
   now: number;
@@ -30,17 +64,18 @@ function Limit({ item, label, now, main, linked, sharedReset }: {
   linked?: boolean;
   sharedReset?: boolean;
 }) {
-  const amount = left(item, now);
+  const remaining = left(item, now);
+  const amount = used && remaining !== null ? 1 - remaining : remaining;
   const known = amount !== null;
   const reset = known ? item?.reset : null;
   const stale = item && now - item.updated_at > 3600;
   const emptyLabel = item?.reset && item.reset <= now ? "Сброс прошёл" : "Нет замера";
   const weekly = main || item?.window === "7d";
   return (
-    <div className={`quota-line${main ? " quota-main" : ""}${stale ? " old-reading" : ""}${!known ? " unknown" : amount === 0 ? " empty" : ""}`}
+    <div className={`quota-line${main ? " quota-main" : ""}${stale ? " old-reading" : ""}${!known ? " unknown" : remaining === 0 ? " empty" : ""}`}
       title={item ? `Замер · ${stamp(item.updated_at)}` : undefined}>
       <div>
-        <span>{linked && weekly && <img src={brands.claude[1]} width={14} height={14} alt="" />}{label}</span>
+        <span>{linked && weekly && <img src={brands.claude[1]} width={14} height={14} alt="" />}{label}{promo && <b className="double-badge">×2</b>}</span>
         {!weekly && reset && (
           <time title={stamp(reset)} dateTime={new Date(reset * 1000).toISOString()}>
             {sharedReset ? "Сброс с неделей" : item?.window === "5h"
@@ -50,20 +85,25 @@ function Limit({ item, label, now, main, linked, sharedReset }: {
           </time>
         )}
         {!weekly && !known && <time>{emptyLabel}</time>}
-        <strong aria-label={known ? `Осталось ${pct(amount)}` : "Неизвестно"}>{known ? pct(amount) : "—"}</strong>
+        {!weekly && !reset && remaining === 1 && <time>С первого сообщения</time>}
+        <strong aria-label={known ? `${used ? "Потрачено" : "Осталось"} ${pct(amount)}` : "Неизвестно"}>{known ? pct(amount) : "—"}</strong>
       </div>
-      <Meter value={amount} />
+      <span className="quota-rail" aria-hidden>
+        <i style={{ width: (amount ?? 0) * 100 + "%" }} />
+        {pace && <span style={{ left: (used ? pace.elapsed : 1 - pace.elapsed) * 100 + "%" }} />}
+      </span>
       {weekly && (
         <div className="quota-reset">
           {reset ? <><time dateTime={new Date(reset * 1000).toISOString()}>Сброс · {stamp(reset)}</time><span>{until(reset, now)}</span></>
-            : !known ? emptyLabel : amount === 1 ? "Период ещё не начался" : "Дата сброса не указана"}
+            : !known ? emptyLabel : remaining === 1 ? "Период ещё не начался" : "Дата сброса не указана"}
         </div>
       )}
     </div>
   );
 }
 
-function AccountCard({ account: a, now, change }: {
+function AccountCard({ account: a, now, change, used }: {
+  used: boolean;
   account: Account; now: number; change: (id: string, name?: string, plan?: string) => Promise<string | null>;
 }) {
   const [editing, edit] = useState(false);
@@ -81,7 +121,14 @@ function AccountCard({ account: a, now, change }: {
     !!w && w.utilization != null && !!update && update - w.updated_at > 3600 && ago(update) !== ago(w.updated_at));
   const stale = !update || linkedOld || [...a.limits, ...a.google_claude ?? []]
     .some(w => now - w.updated_at > 3600 || left(w, now) === null);
-  const details = [a.error?.http_status, a.error?.message || a.error?.code].filter(Boolean).join(" · ");
+  const pace = weeklyPace(a, now);
+  const promo = (a.double_until ?? 0) > now;
+  const details = a.status === "billing" ? "После продления обновите лимиты."
+    : a.status === "banned" ? "Anthropic заблокировал аккаунт."
+    : a.status === "auth" && a.error?.message?.includes("token has been revoked") ? "Токен отозван. Войдите в Claude заново."
+    : a.error?.code === "account_on_hold" ? "Anthropic ограничил доступ к аккаунту."
+    : a.status === "denied" ? "Доступ отклонён. Причина не указана."
+    : [a.error?.http_status, a.error?.message || a.error?.code].filter(Boolean).join(" · ");
   const title = [brand, a.plan].filter(Boolean).join(" ");
   const planChoice = a.estimated || !a.plan ? "auto" : a.plan;
   const flag = a.country && /^[a-z]{2}$/.test(a.country) ? a.country : null;
@@ -121,7 +168,7 @@ function AccountCard({ account: a, now, change }: {
           <button type="button" className="plan-info" aria-expanded={info} onClick={() => setInfo(!info)}
             aria-label={`${title} · оценка тарифа`}><b>{brand} ≈{a.plan}</b></button>
         ) : <b>{title}</b>}
-        {status ? <span className={a.status === "quota" || linkedBlocked ? "quota-wait" : "quota-alert"}>{status}</span>
+        {status ? <span className={a.status === "quota" || a.status === "billing" || linkedBlocked ? "quota-wait" : "quota-alert"}>{status}</span>
           : a.next && <span className="quota-next" title="Приоритет для нового сеанса">Следующий</span>}
       </div>
       {info && <p className="plan-hint">Тариф оценён по расходу Opus. Цена без налогов.</p>}
@@ -155,21 +202,27 @@ function AccountCard({ account: a, now, change }: {
           </span>}
         </div>
       )}
-      <Limit main label={label} item={week} now={now} />
-      {short && <Limit label="5 часов" item={short} now={now} />}
+      {a.provider === "claude" && <Registration key={a.email} account={a} />}
+      <Limit used={used} main label={label} item={week} now={now} promo={promo} pace={pace} />
+      {pace && <p className={pace.onTrack ? "pace-note quota-next" : "pace-note quota-wait"}
+        title={`Прошло ${pct(pace.elapsed)} недели`}>
+        {pace.onTrack ? "При таком темпе хватит до сброса" : "Расход опережает недельный темп"}
+      </p>}
+      {(short || a.provider === "claude") && <Limit used={used} label="5 часов" item={short} now={now} promo={promo} />}
       {a.provider === "claude" && (a.plan === "Pro"
         ? <p className="quota-locked">Fable · {a.fable === "unconfirmed" ? "уточните тариф" : "только за кредиты"}</p>
-        : (fable || a.plan) && <Limit label="Fable" item={fable} now={now} sharedReset={fable?.reset === week?.reset} />)}
+        : (fable || a.plan) && <Limit used={used} label="Fable" item={fable} now={now} sharedReset={fable?.reset === week?.reset} />)}
+      {a.provider === "claude" && <Benefits account={a} now={now} />}
       {a.google_claude && <div className="quota-linked">
-        <Limit label="Claude · неделя" item={linked} now={now} linked />
+        <Limit used={used} label="Claude · неделя" item={linked} now={now} linked />
         {a.google_claude.filter(w => w.window === "5h").map(w => (
-          <Limit key={w.window} label="5 часов" item={w} now={now} />
+          <Limit used={used} key={w.window} label="5 часов" item={w} now={now} />
         ))}
       </div>}
       <div className={`quota-footer${stale ? " needs-update" : ""}`}>
         <div role="status" title={update ? stamp(update) : undefined}>
           {message || (pending ? "Обновление…" : <>
-            {details && <p className="quota-alert">{details}</p>}
+            {details && <p className={a.status === "billing" ? "quota-wait" : "quota-alert"}>{details}</p>}
             {update && `Замер ${ago(update)}`}
             {linkedOld && <small>Claude · замер {ago(linked.updated_at)}</small>}
             {older.map(w => <small key={w.window}>{w.window === "5h" ? "5 часов" : "Fable"} · замер {ago(w.updated_at)}</small>)}
@@ -184,9 +237,48 @@ function AccountCard({ account: a, now, change }: {
   );
 }
 
-type ResponseData = { accounts: Account[]; message?: string; warning?: string };
+type Notice = { id: number; name: string; state: "banned" | "billing"; started_at: number; ended_at: number | null };
+type ResponseData = { accounts: Account[]; notices?: Notice[]; message?: string; warning?: string };
+
+function Notifications({ items }: { items: Notice[] }) {
+  const [seen, setSeen] = useState(0);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setSeen(Number(localStorage.getItem("claude-notices-seen")) || 0); }, []);
+  const newest = items[0]?.id ?? 0;
+  useEffect(() => {
+    if (open && newest > seen) {
+      localStorage.setItem("claude-notices-seen", String(newest));
+      setSeen(newest);
+    }
+  }, [open, newest, seen]);
+  const unread = items.filter(item => item.id > seen).length;
+  return <div className="hub-notices" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+    <button className="notice-button" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+        <path d="M5 10a7 7 0 0 1 14 0c0 3 2 5 2 7H3c0-2 2-4 2-7ZM10 20a2 2 0 0 0 4 0" />
+      </svg>
+      Уведомления<span aria-live="polite">{unread > 0 && <b>{unread}</b>}</span>
+    </button>
+    {open && <div className="notice-list" tabIndex={0}>
+      {!items.length && <p>Уведомлений пока нет.</p>}
+      {items.map(n => <div key={n.id}>
+        <b>{n.name}</b>
+        <p className={n.ended_at ? "" : n.state === "banned" ? "quota-alert" : "quota-wait"}>
+          {n.ended_at ? (n.state === "banned" ? "Блокировка аккаунта Claude" : "Проблема с подпиской Claude")
+            : n.state === "banned" ? "Аккаунт Claude заблокирован" : "Подписка Claude недоступна. Проверьте оплату."}
+        </p>
+        <small>{stamp(n.started_at)}{n.ended_at && <> · Закрыто {stamp(n.ended_at)}</>}</small>
+      </div>)}
+    </div>}
+  </div>;
+}
 
 export function ProviderDashboard() {
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [hideBanned, setHideBanned] = useState(false);
+  const [used, setUsed] = useState(false);
+  useEffect(() => { setHideBanned(localStorage.getItem("claude-hide-banned") === "1"); }, []);
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(0);
@@ -200,6 +292,7 @@ export function ProviderDashboard() {
       const result = await adminData<ResponseData>("accounts");
       if (request.current !== id) return;
       setAccounts(result.accounts);
+      setNotices(result.notices ?? []);
       setError(result.warning ?? "");
     } catch {
       if (request.current === id) setError("Не удалось загрузить лимиты.");
@@ -221,6 +314,7 @@ export function ProviderDashboard() {
     const res = await adminData<ResponseData>(name === undefined ? "accounts/refresh" : "accounts/rename", { id, name, plan });
     request.current++;
     setAccounts(res.accounts);
+    setNotices(res.notices ?? []);
     if (name === undefined || plan !== undefined) bump(n => n + 1);
     setNow(Date.now() / 1000);
     setError(res.warning ?? "");
@@ -229,6 +323,8 @@ export function ProviderDashboard() {
 
   if (!accounts && !error) return <p className="step-note">Загружаю лимиты…</p>;
   const live = (accounts ?? []).filter(a => a.status !== "disabled");
+  const banned = live.filter(a => a.status === "banned").length;
+  const visible = live.filter(a => !hideBanned || a.status !== "banned");
   const balance = claudeBalance(live, now);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneLabel = new Intl.DateTimeFormat("ru", { timeZoneName: "longGeneric" })
@@ -237,17 +333,26 @@ export function ProviderDashboard() {
   return (
     <div className="provider-dashboard">
       <div className="dashboard-heading">
-        <h1 className="section-title">Остаток лимитов</h1>
+        <h1 className="section-title">Лимиты</h1>
+        <div className="limit-mode">
+          <button type="button" aria-pressed={!used} onClick={() => setUsed(false)}>Осталось</button>
+          <button type="button" aria-pressed={used} onClick={() => setUsed(true)}>Потрачено</button>
+        </div>
         {balance && <div className="combined-balance" title="Остаток по всем подпискам Claude с учётом их недельных лимитов">
           У Claude осталось <b>{balance}</b>
         </div>}
         <span title={zone}>{zoneLabel} · {offset}</span>
+        {banned > 0 && <button className="ban-toggle" type="button" onClick={() => {
+          localStorage.setItem("claude-hide-banned", hideBanned ? "0" : "1");
+          setHideBanned(!hideBanned);
+        }}>{hideBanned ? "Показать" : "Скрыть"} забаненные ({banned})</button>}
+        <Notifications items={notices} />
       </div>
       {error && <p className="admin-error" role="alert">{error} <button className="linkbtn" onClick={load}>Повторить</button></p>}
       {accounts && !live.length && !error && <p className="step-note">Нет активных подписок.</p>}
       {live.length > 0 && <>
-        <div className="quota-grid">{live.map(a => <AccountCard key={a.id} account={a} now={now} change={change} />)}</div>
-        <UsageWeek accounts={live} today={localDate(now)} current={monday(localDate(now))} zone={zone} revision={revision} />
+        <div className="quota-grid">{visible.map(a => <AccountCard used={used} key={a.id} account={a} now={now} change={change} />)}</div>
+        <UsageWeek accounts={live} hideBanned={hideBanned} today={localDate(now)} current={monday(localDate(now))} zone={zone} revision={revision} />
       </>}
     </div>
   );

@@ -145,3 +145,51 @@ test("the first Claude reading belongs to the week, never to the first user or d
   assert.equal(series(a,"",false,data,["d"]).total,.61);
   assert.equal(series(a,"",true,data,["d"]).total,12);
 });
+
+test("weekly pace only uses a fresh active Claude week", async () => {
+  const { weeklyPace } = await import("../components/quotas.ts");
+  const now = 2000000;
+  const w = {window:"7d",updated_at:now,reset:now+302400,utilization:.47};
+  const a = {provider:"claude",status:"ok",limits:[w]};
+  assert.deepEqual(weeklyPace(a,now),{elapsed:.5,onTrack:true});
+  assert.equal(weeklyPace({...a,limits:[{...w,utilization:.71}]},now).onTrack,false);
+  for (const status of ["auth","billing","denied","banned","quota"]) {
+    assert.equal(weeklyPace({...a,status},now),null);
+  }
+  for (const patch of [{reset:now},{reset:null},{utilization:null},{updated_at:now-3601}]) {
+    assert.equal(weeklyPace({...a,limits:[{...w,...patch}]},now),null);
+  }
+});
+
+test("inaccessible subscriptions add no spendable quota", () => {
+  const ok = {provider:"claude",status:"ok",weight:5,limits:[{window:"7d",utilization:.2}]};
+  for (const status of ["billing","denied","banned"]) {
+    assert.equal(claudeBalance([ok,ok,{...ok,status,limits:[]}],20),"80%");
+  }
+});
+
+test("hiding a banned account removes its selector but keeps historical totals", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const accounts = ["ok","ok","banned"].map((status,i) => ({provider:"claude",status,id:String(i),weight:5,limits:[]}));
+  const activity = {resets:[],bars:[{day:"d",account:"2",share:.3,returned:0,people:[{id:1,cost:12,share:.3}]}]};
+  const chart = series(accounts,"2",true,activity,["d"],true);
+  assert.equal(chart.selected,"");
+  assert.equal(chart.choices.some(([id]) => id === "2"),false);
+  assert.equal(chart.total,12);
+});
+
+test("hiding the second account keeps the first selected and removes hidden reset markers", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const accounts = ["ok","banned"].map((status,i) => ({provider:"claude",status,id:String(i),name:status,weight:5,limits:[]}));
+  const activity = {
+    resets: [{account:"1",ts:1781512200}], claude_pool: accounts,
+    bars: [5,20].map((cost,i) => ({day:"d",account:String(i),share:.2,returned:0,people:[{id:1,cost,share:.2}]})),
+  };
+  const selected = series(accounts,"0",true,activity,["d"],true);
+  assert.equal(selected.selected,"0");
+  assert.equal(selected.total,5);
+  const all = series(accounts,"",true,activity,["d"],true);
+  assert.equal(all.total,25);
+  assert.deepEqual(all.resets,[]);
+  assert.equal(series(accounts,"",true,activity,["d"]).resets.length,1);
+});
