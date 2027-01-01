@@ -1,3 +1,4 @@
+import { T3Variables } from "./T3Variables";
 import { Topbar } from "./Topbar";
 import { CodeBlock } from "./CodeBlock";
 import { Collapsible } from "./Collapsible";
@@ -90,34 +91,10 @@ export function CodexPage({ me }: { me: HubMe }) {
         <>
           <section className="section">
             <h2 className="section-title">T3 Code</h2>
-            <ol className="steps">
-              <li className="step">
-                <div className="step-body">
-                  <p className="step-lead">Settings → Providers → карточка Codex</p>
-                  <p className="step-note">Входить в аккаунт OpenAI на этой машине не нужно.</p>
-                </div>
-              </li>
-              <li className="step">
-                <div className="step-body">
-                  <p className="step-lead">Environment → Variables → Add variable</p>
-                  <CodeBlock value={`CODEX_API_KEY=${key.key}`} secret={key.key} />
-                  <p className="step-note">Ключ оставьте скрытым (sensitive).</p>
-                </div>
-              </li>
-              <li className="step">
-                <div className="step-body">
-                  <p className="step-lead">Launch Arguments</p>
-                  <CodeBlock value={launchArgs} />
-                  <p className="step-note">Перенаправляет Codex на хаб по WebSocket без правки локального конфига.</p>
-                </div>
-              </li>
-              <li className="step">
-                <div className="step-body">
-                  <p className="step-lead">Начните новый тред</p>
-                  <p className="step-note">Новые треды Codex пойдут через хаб.</p>
-                </div>
-              </li>
-            </ol>
+            <T3Variables provider="Codex" variables={{ CODEX_API_KEY: key.key }} secret={key.key} />
+            <p className="step-lead">Аргументы запуска <span lang="en">· Launch arguments</span></p>
+            <CodeBlock value={launchArgs} />
+            <p className="step-note">Вставьте аргументы целиком и начните новый чат с Codex. Вход в OpenAI не нужен.</p>
           </section>
 
           <section className="section">

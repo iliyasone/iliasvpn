@@ -77,9 +77,11 @@ an httpOnly cookie for a year; the page also renders from the URL on the first
 request, so an agent can read it without a cookie jar. Old `/code?key=…` links
 redirect to `/claude?key=…`.
 
-- `/claude` — the account's weekly limit (this key's part in its color, the
-  rest in gray, what is left), this key's spend, the endpoint and key (blurred
-  on screen, copy buttons copy it), and how to connect T3 Code and Claude Code.
+- `/claude` shows each current subscription's limits. The estimated split groups
+  the viewer's linked keys together and combines everyone else into one share.
+  Spending below the subscriptions is for the signed-in key only. Setup disables
+  Claude Code metrics and error reports. T3 Code instructions use the Russian and
+  English menu labels and separate copy buttons for each name and value.
 - `/gemini` — this key's Gemini spend (today, 7 and 30 days), Ciao downloads
   from its latest release, and the one link to paste into Ciao:
   `https://gemini.t9chat.com/?key=<key>` (the Gemini proxy in claude-hub).
@@ -93,6 +95,8 @@ redirect to `/claude?key=…`.
   people sorted by spend. A person can own
   several keys (their machines and agents) whose spend adds up. Per key: name and
   Telegram edited in place, whose key it is, color, access, links, revoke, delete.
+  The Claude archive retains registration details for disabled or removed
+  subscriptions. Admins can archive unavailable cards and restore them later.
 
 The site follows the device's light or dark setting; the button in the header
 switches it and remembers the choice in a cookie.

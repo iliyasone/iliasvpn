@@ -349,3 +349,36 @@ p.quota-alert { font-size: 12px; overflow-wrap: anywhere; }
 @media (min-width: 621px) {
   .quota-grid:has(.registration) .quota-card:not(.claude) .quota-identity { margin-bottom: 39px; }
 }
+
+.archive-action {
+  color: var(--ink-soft);
+  font-size: 13px;
+  min-height: 34px;
+  align-self: flex-start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+.archive-action:hover { color: var(--text); text-decoration-color: currentColor; }
+.account-archive { margin-top: 12px; font-size: 14px; }
+.account-archive summary { cursor: pointer; color: var(--ink-soft); width: fit-content; padding: 8px 0; }
+.account-archive summary:hover { color: var(--text); }
+.archived-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(152px, .7fr);
+  gap: 12px 24px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.archived-account .registration { margin: 0; gap: 4px 12px; }
+.archived-account .archive-action { justify-self: end; align-self: center; }
+.archived-account small { display: block; font-size: 12px; }
+.archived-account > div:first-child span, .archived-account small { color: var(--muted); }
+@media (max-width: 760px) {
+  .archived-account { display: flex; flex-direction: column; align-items: start; gap: 4px; }
+  .archived-account .registration { width: 100%; }
+  .archived-account .archive-action { align-self: flex-start; }
+  .archive-action { min-height: 40px; }
+}

@@ -193,3 +193,21 @@ test("hiding the second account keeps the first selected and removes hidden rese
   assert.deepEqual(all.resets,[]);
   assert.equal(series(accounts,"",true,activity,["d"]).resets.length,1);
 });
+
+test("archived cards leave active capacity and reset markers while past costs remain", async () => {
+  const { series } = await import("../components/quotas.ts");
+  const base = {provider:"claude",status:"ok",weight:5,limits:[{window:"7d",utilization:.2}]};
+  const cards = [{...base,id:"a"}, {...base,id:"b"}, {...base,id:"c",status:"auth",archived:true}];
+  const activity = {
+    resets: [{account:"c",ts:1781512200}],
+    bars: cards.map(({id}) => ({day:"d",account:id,share:.2,returned:0,people:[{id:1,cost:8,share:.2}]})),
+  };
+  assert.equal(claudeBalance(cards,20),"80%");
+  const current = series(cards,"c",true,activity,["d"]);
+  assert.equal(current.selected,"");
+  assert.equal(current.choices.some(([id]) => id === "c"),false);
+  assert.deepEqual(current.resets,[]);
+  assert.equal(current.total,24);
+  const old = series(cards,"",false,{...activity,claude_pool:cards},["d"]);
+  assert.equal(pct(old.total),"20%");
+});

@@ -1555,3 +1555,47 @@ code {
   font-size: 12px;
   color: var(--muted);
 }
+
+.t3-path { font-size: 15px; margin-bottom: 12px; }
+.t3-path p { margin: 3px 0; }
+.t3-path details { color: var(--muted); font-size: 14px; }
+.t3-path summary { cursor: pointer; width: fit-content; }
+.env-pairs { margin: 14px 0; display: grid; gap: 8px; }
+.env-pair { display: grid; gap: 7px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; color: var(--muted); }
+.env-pair .linkbtn {
+  min-width: 0; min-height: 44px; align-self: stretch; display: flex; padding: 9px 10px;
+  align-items: center; justify-content: space-between; gap: 6px; background: var(--soft);
+  border: 1px solid var(--line); border-radius: 9px; color: var(--text); text-align: left;
+}
+.env-pair .linkbtn:hover { text-decoration: none; background: var(--soft-strong); }
+.env-pair .linkbtn > span { flex: 0 0 15px; color: var(--muted); }
+.env-pair code { font-size: 12px; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.env-pair .secret { display: block; overflow: hidden; white-space: nowrap; }
+@media (max-width: 590px) {
+  .env-pair { grid-template-columns: auto 1fr; gap: 4px 8px; }
+  .env-pair .linkbtn:first-child { grid-column: 1 / -1; }
+  .env-pairs { gap: 14px; }
+}
+
+.member-accounts { display: grid; gap: 12px; margin-bottom: 22px; font-variant-numeric: tabular-nums; }
+.member-account { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line-strong); }
+.member-account header, .member-parts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+.member-account header { justify-content: space-between; }
+.member-account h3 { font-weight: 600; }
+.member-account header span, .member-parts { font-size: 12px; color: var(--muted); }
+.member-accounts > .step-note { margin: 0; }
+.member-account .step-note { margin: 6px 0 0; }
+.member-limit { margin-top: 14px; }
+.member-limit .limit-track { display: flex; }
+.member-limit i, .member-parts.split-usage span:first-child::before { background: var(--claude); }
+.member-parts { margin-top: 6px; }
+.member-parts span { white-space: nowrap; }
+.member-parts.split-usage span:nth-child(-n + 2)::before {
+  content: ""; display: inline-block; height: 8px; width: 8px; margin-right: 5px; border-radius: 50%;
+}
+.member-parts.split-usage span:nth-child(2)::before { background: var(--rest); }
+.member-reset { margin-left: auto; }
+@media (max-width: 550px) {
+  .member-account { padding: 13px; }
+  .member-reset { margin-left: 0; }
+}

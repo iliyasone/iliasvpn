@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 export function CopyButton({
   value,
   label = "Копировать",
+  description,
 }: {
   value: string;
-  label?: string;
+  label?: ReactNode;
+  description?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -29,8 +32,11 @@ export function CopyButton({
   }
 
   return (
-    <button type="button" onClick={copy} className="linkbtn">
-      {copied ? "Скопировано" : label}
+    <button type="button" onClick={copy} className="linkbtn" title={description}
+      aria-label={description && (copied ? "Скопировано" : description)}>
+      {description ? <>{label}<span aria-hidden>{copied ? "✓" : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1" />
+      </svg>}</span></> : copied ? "Скопировано" : label}
     </button>
   );
 }

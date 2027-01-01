@@ -22,6 +22,7 @@ export interface Account {
   machine?: string | null;
   ip?: string | null;
   email?: string | null;
+  archived?: boolean;
   double_until?: number | null;
   reset_snapshot?: { count: number; date: string; expires_at?: number } | null;
   next?: boolean;
@@ -118,7 +119,7 @@ export function weeklyPace(a: Account, now: number) {
 }
 
 function inPool(a: Account) {
-  return a.provider === "claude" && !["banned", "billing", "denied", "disabled"].includes(a.status);
+  return a.provider === "claude" && !a.archived && !["banned", "billing", "denied", "disabled"].includes(a.status);
 }
 
 export function claudeBalance(accounts: Account[], now: number) {
@@ -166,7 +167,7 @@ export function combine(activity: Activity, weights: Map<string, number>, day: s
 export function series(accounts: Account[], filter: string, dollars: boolean, activity: Activity, dates: string[], hideBanned = false) {
   const provider = accounts[0].provider;
   const google = provider === "antigravity" && !!accounts[0].google_claude;
-  const selectable = accounts.filter(a => !hideBanned || a.status !== "banned");
+  const selectable = accounts.filter(a => !a.archived && (!hideBanned || a.status !== "banned"));
   const choices = google
     ? [...(dollars ? [["both", "Все модели"]] : []), ["gemini", "Gemini"], ["antigravity-claude", "Claude"]]
     : accounts.length > 1 && selectable.length ? [["", "Все аккаунты"], ...selectable.map(a => [a.id, a.name + (a.plan ? " · " + a.plan : "")])] : [];

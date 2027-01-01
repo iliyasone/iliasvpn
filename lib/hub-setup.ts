@@ -1,13 +1,19 @@
+export function claudeEnvironment(hub: string, key: string) {
+  return {
+    ANTHROPIC_BASE_URL: hub,
+    ANTHROPIC_AUTH_TOKEN: key,
+    DISABLE_TELEMETRY: "1",
+    DISABLE_ERROR_REPORTING: "1",
+  };
+}
+
 /** Shell command that points Claude Code on a machine at the hub (merges into ~/.claude/settings.json). */
 export function setupCommand(hub: string, key: string): string {
   return `python3 - <<'EOF'
 import json, pathlib
 p = pathlib.Path.home() / ".claude" / "settings.json"
 d = json.loads(p.read_text()) if p.exists() else {}
-d.setdefault("env", {}).update({
-    "ANTHROPIC_BASE_URL": "${hub}",
-    "ANTHROPIC_AUTH_TOKEN": "${key}",
-})
+d.setdefault("env", {}).update(${JSON.stringify(claudeEnvironment(hub, key), null, 4)})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2))
 print("Claude Code -> ${hub}")
@@ -16,7 +22,7 @@ EOF`;
 
 export function settingsSnippet(hub: string, key: string): string {
   return JSON.stringify(
-    { env: { ANTHROPIC_BASE_URL: hub, ANTHROPIC_AUTH_TOKEN: key } },
+    { env: claudeEnvironment(hub, key) },
     null,
     2,
   );
@@ -83,15 +89,15 @@ export function usageCommand(hub: string, key: string, windows = false): string 
 }
 
 /** Manual environment variables for Antigravity in T3 Code (Settings → Providers → Antigravity). */
-export function antigravityEnvSnippet(hub: string): string {
+export function antigravityEnvironment(hub: string) {
   const base = hub.replace(/\/$/, "");
-  return [
-    `CLOUD_CODE_URL=${base}/agy/cc`,
-    `AICODE_ENDPOINT_URL=${base}/agy/aicode`,
-    `USER_INFO_OVERRIDE_URL=${base}/agy/userinfo`,
-    "AGY_ACP_FORCE_FILE_STORAGE=1",
-    "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1",
-  ].join("\n");
+  return {
+    CLOUD_CODE_URL: `${base}/agy/cc`,
+    AICODE_ENDPOINT_URL: `${base}/agy/aicode`,
+    USER_INFO_OVERRIDE_URL: `${base}/agy/userinfo`,
+    AGY_ACP_FORCE_FILE_STORAGE: "1",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+  };
 }
 
 export type AntigravityPlatform = "windows" | "unix";
