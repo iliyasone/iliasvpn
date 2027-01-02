@@ -199,9 +199,9 @@ export function HubAdmin({ hub }: { hub: string }) {
     const res = await fetch("/api/hub/admin/keys?" + query, {
       cache: "no-store", signal: AbortSignal.timeout(45000),
     }).catch(() => null);
-    if (!res) return setError("Сайт не отвечает.");
-    const body = await res.json().catch(() => ({}));
+    const body = await res?.json().catch(() => ({}));
     if (version !== revision.current) return;
+    if (!res) return setError("Сайт не отвечает.");
     if (!res.ok) return setError(body.error ?? `Ошибка ${res.status}`);
     setError(null);
     setData(body as Overview);
@@ -214,7 +214,7 @@ export function HubAdmin({ hub }: { hub: string }) {
   }, [load]);
 
   const call = useCallback(
-    async (path: string, method: string, body?: unknown) => {
+    async (path: string, method: string, body?: unknown, waitForStats = true) => {
       setBusy(true);
       try {
         const res = await fetch(`/api/hub/admin/${path}`, {
@@ -228,7 +228,9 @@ export function HubAdmin({ hub }: { hub: string }) {
           return null;
         }
         setError(null);
-        await load();
+        revision.current++; // a report requested before this change is out of date
+        const stats = load();
+        if (waitForStats) await stats;
         return json;
       } finally {
         setBusy(false);
@@ -327,7 +329,7 @@ export function HubAdmin({ hub }: { hub: string }) {
             {creating ? "Закрыть" : "+ Новый ключ"}
           </button>
         </div>
-        {creating && <NewKey hub={hub} busy={busy || saving.length > 0} onCreate={(body) => call("keys", "POST", body)} />}
+        {creating && <NewKey hub={hub} busy={busy || saving.length > 0} onCreate={(body) => call("keys", "POST", body, false)} />}
         {error && <p className="admin-error">{error}</p>}
 
         <div className="people-head">
@@ -476,7 +478,7 @@ function NewKey({
         <input
           className="gate-input"
           type="text"
-          placeholder="Telegram: @username"
+          placeholder="@ник в Telegram (необязательно)"
           value={telegram}
           onChange={(e) => setTelegram(e.target.value)}
           disabled={busy}

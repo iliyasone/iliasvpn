@@ -37,7 +37,3 @@ export const currentViewer = cache(async (): Promise<Viewer | null> => {
 export function viewerCan(viewer: Viewer | null, service: Service): boolean {
   return Boolean(viewer && (viewer.admin || viewer.access[service]));
 }
-
-export async function isAdmin(): Promise<boolean> {
-  return Boolean((await currentViewer())?.admin);
-}

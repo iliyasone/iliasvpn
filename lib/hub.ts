@@ -147,9 +147,24 @@ export function hubAdminKey(): string | null {
   return process.env.HUB_ADMIN_KEY?.trim() || null;
 }
 
-/** The key of this browser (cookie, or the URL via middleware), with its usage; null if missing or revoked. */
+/** The key of this browser: from the cookie, or from the URL via middleware. */
+async function browserKey(): Promise<string | null> {
+  return (await headers()).get(HUB_KEY_HEADER) || (await cookies()).get(HUB_KEY_COOKIE)?.value || null;
+}
+
+/** Whether this browser's key is an admin's. The hub answers without computing the key's usage. */
+export async function isAdmin(): Promise<boolean> {
+  const key = await browserKey();
+  if (!key || !HUB_URL) return false;
+  const res = await hubFetch("/hub/access", key).catch(() => null);
+  if (!res?.ok) return false;
+  const access = (await res.json().catch(() => null)) as { admin?: boolean } | null;
+  return access?.admin === true;
+}
+
+/** The key of this browser with its usage; null if missing or revoked. */
 export async function currentHubKey(): Promise<HubMe | null> {
-  const key = (await headers()).get(HUB_KEY_HEADER) || (await cookies()).get(HUB_KEY_COOKIE)?.value;
+  const key = await browserKey();
   if (!key || !HUB_URL) return null;
   const res = await hubFetch("/hub/me", key).catch(() => null);
   if (!res?.ok) return null;
@@ -160,8 +175,8 @@ export async function currentHubKey(): Promise<HubMe | null> {
 export async function isHubTelegram(username: string): Promise<boolean> {
   const admin = hubAdminKey();
   if (!admin || !HUB_URL) return false;
-  const res = await hubFetch("/hub/admin/keys", admin).catch(() => null);
+  const res = await hubFetch(`/hub/admin/telegram/${encodeURIComponent(username)}`, admin).catch(() => null);
   if (!res?.ok) return false;
-  const { keys } = (await res.json()) as { keys: { telegram: string | null }[] };
-  return keys.some((k) => k.telegram === username);
+  const answer = (await res.json().catch(() => null)) as { known?: boolean } | null;
+  return answer?.known === true;
 }
