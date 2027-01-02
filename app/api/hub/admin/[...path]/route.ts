@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { hubAdminKey, hubFetch } from "@/lib/hub";
-import { isAdmin } from "@/lib/session";
+import { hubAdminKey, hubFetch, isAdmin } from "@/lib/hub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
