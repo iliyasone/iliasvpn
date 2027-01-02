@@ -478,7 +478,7 @@ function NewKey({
         <input
           className="gate-input"
           type="text"
-          placeholder="Telegram: @username"
+          placeholder="@ник в Telegram (необязательно)"
           value={telegram}
           onChange={(e) => setTelegram(e.target.value)}
           disabled={busy}
